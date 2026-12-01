@@ -29,7 +29,7 @@ public class GpoFishingMacroTests
         public bool IsKeyHeld(ushort virtualKey) => HeldKeys.Contains(virtualKey);
     }
 
-    private sealed class FakeScreen : IGameScreen
+    internal sealed class FakeScreen : IGameScreen
     {
         public int Captures;
         public Func<int, ColorFrame?> OnCapture = _ => null;
@@ -38,7 +38,7 @@ public class GpoFishingMacroTests
         public ColorFrame? Capture(PixelRect screenRect) => OnCapture(++Captures);
     }
 
-    private static ColorFrame Frame(bool bars, int cursorRow = 300)
+    internal static ColorFrame Frame(bool bars, int cursorRow = 300)
     {
         int w = 800, h = 600;
         var f = new ColorFrame(w, h, new byte[w * h * 4]);

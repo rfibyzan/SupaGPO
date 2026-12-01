@@ -24,7 +24,8 @@ public sealed record FishingSettings(
     string CraftRoutePath = "",
     int CraftClicks = 1,
     double? BaitVendorX = null,
-    double? BaitVendorZ = null);
+    double? BaitVendorZ = null,
+    int GuiInsetY = 58);
 
 /// <summary>
 /// Saved fishing spot (original: SavedFishingSetup, CaptureFishingCamera, CaptureFishingCursor):

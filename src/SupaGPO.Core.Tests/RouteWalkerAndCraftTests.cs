@@ -180,4 +180,98 @@ public class RouteWalkerAndCraftTests
         Assert.False(runner.Start(Route(), far, new FishingSettings(), 0));
         Assert.Contains("within 10 studs", runner.FailureReason);
     }
+
+    // ===== Macro + Auto Craft integration =====
+
+    private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeMenu Menu) MacroWithCraft(
+        FishingSettings settings, Func<FishingSetup?> setup)
+    {
+        var (runner, sim, menu) = Craft();
+        var screen = new GpoFishingMacroTests.FakeScreen
+        {
+            OnCapture = n => GpoFishingMacroTests.Frame(bars: n <= 60, cursorRow: 120),
+        };
+        var macro = new GpoFishingMacro(sim.Input, screen, () => settings, () => 1234, () => 0, autoThread: false,
+            craft: runner, craftRoute: Route, setup: setup);
+        return (macro, runner, sim, menu);
+    }
+
+    /// <summary>Plays one cast + bite + reel minigame and returns the time the cooldown ends.</summary>
+    private static long PlayOneMinigame(GpoFishingMacro macro)
+    {
+        macro.Start();
+        macro.Step(1000);
+        macro.Step(1050);
+        macro.Step(1050 + 250);
+        long last = 1050 + 250;
+        for (int i = 0; i < 60; i++) { last += 15; macro.Step(last); }
+        macro.Step(last + 601);
+        Assert.Equal(FishingPhase.Cooldown, macro.Phase);
+        return last + 601 + 701;
+    }
+
+    [Fact]
+    public void Macro_RunsCraftTripAfterMinigame_ThenRecasts()
+    {
+        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1,
+            RodSlot: 2);
+        var (macro, runner, sim, menu) = MacroWithCraft(settings, Setup);
+        long t = PlayOneMinigame(macro);
+        int callsBeforeCraft = sim.Input.Calls.Count;
+
+        macro.Step(t);
+        Assert.Equal(FishingPhase.Craft, macro.Phase);
+
+        for (int i = 0; i < 5000 && macro.Phase == FishingPhase.Craft; i++)
+        {
+            t += Math.Max(10, macro.Step(t));
+            sim.Tick();
+            if (sim.Input.Calls.LastOrDefault() == $"TapKey{0x45}") menu.Open = true;
+        }
+
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(FishingPhase.CastDown, macro.Phase);
+        Assert.True(macro.Running);
+        var tripCalls = sim.Input.Calls.Skip(callsBeforeCraft).ToList();
+        Assert.Equal(1, tripCalls.Count(c => c == "LeftDown"));                 // one Craft Selected click
+        Assert.Equal(2, tripCalls.Count(c => c == "TapKey50"));                 // rod away + re-equip
+        Assert.Equal("MoveCursor960,378", tripCalls.Last(c => c.StartsWith("MoveCursor")));
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_SkipsCraftWithoutSavedSpot_AndKeepsFishing()
+    {
+        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1);
+        var (macro, runner, _, _) = MacroWithCraft(settings, () => null);
+        long t = PlayOneMinigame(macro);
+
+        macro.Step(t);
+        Assert.Equal(FishingPhase.CastDown, macro.Phase);
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.Equal("Fishing camera not saved", runner.FailureReason);
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_StopsWhenCraftTripFails()
+    {
+        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1);
+        var (macro, runner, sim, _) = MacroWithCraft(settings, Setup);
+        long t = PlayOneMinigame(macro);
+        macro.Step(t);
+        Assert.Equal(FishingPhase.Craft, macro.Phase);
+
+        sim.Character = 2; // respawn mid-trip
+        for (int i = 0; i < 50 && macro.Phase == FishingPhase.Craft; i++)
+        {
+            t += Math.Max(10, macro.Step(t));
+            sim.Tick();
+        }
+
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.False(macro.Running);
+        Assert.Equal(FishingPhase.Idle, macro.Phase);
+    }
 }

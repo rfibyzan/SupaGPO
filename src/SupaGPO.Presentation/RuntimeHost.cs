@@ -222,7 +222,11 @@ public sealed class RuntimeHost : IDisposable
     private string? _routeCachePath;
 
     /// <summary>Roblox top-bar inset added to GUI AbsolutePosition when clicking (pixels).</summary>
-    public int GuiInsetY { get; set; } = 58;
+    public int GuiInsetY
+    {
+        get => Settings.Fishing.GuiInsetY;
+        set => Settings.Fishing = Settings.Fishing with { GuiInsetY = Math.Max(0, value) };
+    }
 
     public string DefaultRoutePath => Path.Combine(_settingsDir, "fishing-crafting-route.json");
 
