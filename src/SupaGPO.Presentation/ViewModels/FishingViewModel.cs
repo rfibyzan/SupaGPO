@@ -8,7 +8,7 @@ public class FishingViewModel : ObservableObject, IPageViewModel
     private int _subTab;
     private string _offsetsStatus = "";
 
-    public List<string> SubTabs { get; } = new() { "General", "Auto buy leg bait (Trading Hub)" };
+    public List<string> SubTabs { get; } = new() { "General", "Auto Craft (Sen)", "Auto buy leg bait (Trading Hub)" };
 
     public int SubTab
     {
@@ -19,17 +19,23 @@ public class FishingViewModel : ObservableObject, IPageViewModel
             {
                 OnPropertyChanged(nameof(IsGeneral));
                 OnPropertyChanged(nameof(IsLegBait));
+                OnPropertyChanged(nameof(IsCraft));
             }
         }
     }
 
     public bool IsGeneral => SubTab == 0;
-    public bool IsLegBait => SubTab == 1;
+    public bool IsCraft => SubTab == 1;
+    public bool IsLegBait => SubTab == 2;
 
     public ICommand ToggleCommand { get; }
     public ICommand AttachCommand { get; }
     public ICommand UpdateOffsetsCommand { get; }
     public ICommand TestBaitRefillCommand { get; }
+    public ICommand SaveSetupCommand { get; }
+    public ICommand SaveVendorCommand { get; }
+    public ICommand ImportRouteCommand { get; }
+    public ICommand DumpGuiCommand { get; }
 
     public FishingViewModel()
     {
@@ -49,10 +55,23 @@ public class FishingViewModel : ObservableObject, IPageViewModel
             await _host.TestBaitRefillAsync();
             OffsetsStatus = "Test bait refill completed";
         });
+        SaveSetupCommand = new RelayCommand(async _ =>
+        {
+            for (int i = 3; i > 0; i--)
+            {
+                ToolStatus = $"Move cursor over your fishing cast position… {i}";
+                await Task.Delay(1000);
+            }
+            ToolStatus = _host.SaveFishingSetup();
+            OnPropertyChanged(nameof(SetupText));
+        });
+        SaveVendorCommand = new RelayCommand(_ => ToolStatus = _host.SaveBaitVendorSpot());
+        ImportRouteCommand = new RelayCommand(_ => { ToolStatus = _host.ImportRouteFromOriginal(); OnPropertyChanged(nameof(RouteText)); });
+        DumpGuiCommand = new RelayCommand(_ => ToolStatus = _host.DumpGui());
     }
 
     public bool Running => _host.Macro.Running;
-    public string ToggleText => Running ? "Stop fishing" : $"Start fishing Â· {_host.Settings.General.MacroHotkey}";
+    public string ToggleText => Running ? "Stop fishing" : $"Start fishing · {_host.Settings.General.MacroHotkey}";
     public string StatusText => _host.Macro.StatusText;
     public string SessionText => _host.Macro.SessionText;
     public string VersionText => _host.VersionStatus.Replace("Version check: ", "");
@@ -177,6 +196,45 @@ public class FishingViewModel : ObservableObject, IPageViewModel
     {
         get => _host.Settings.Fishing.AutoBuyLegBait;
         set { _host.Settings.Fishing = _host.Settings.Fishing with { AutoBuyLegBait = value }; OnPropertyChanged(); }
+    }
+
+    private string _toolStatus = "";
+    public string ToolStatus
+    {
+        get => _toolStatus;
+        set => Set(ref _toolStatus, value);
+    }
+
+    public string SetupText => _host.Settings.FishingSetup is { } s
+        ? $"Saved spot: ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}) · cursor {s.CursorU:P0} / {s.CursorV:P0} · {s.CapturedAtUtc.ToLocalTime():g}"
+        : "No fishing spot saved yet.";
+
+    public string RouteText => _host.LoadCraftRoute() is { } r
+        ? $"Route: {r.Samples.Count} samples · checkpoints {string.Join(", ", r.Checkpoints.Keys)}"
+        : $"No crafting route (expected at {_host.DefaultRoutePath}).";
+
+    public bool AutoCraft
+    {
+        get => _host.Settings.Fishing.AutoCraft;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { AutoCraft = value }; OnPropertyChanged(); }
+    }
+
+    public int CraftEvery
+    {
+        get => _host.Settings.Fishing.CraftEvery;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { CraftEvery = Math.Max(1, value) }; OnPropertyChanged(); }
+    }
+
+    public int CraftClicks
+    {
+        get => _host.Settings.Fishing.CraftClicks;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { CraftClicks = Math.Max(1, value) }; OnPropertyChanged(); }
+    }
+
+    public int GuiInsetY
+    {
+        get => _host.GuiInsetY;
+        set { _host.GuiInsetY = Math.Max(0, value); OnPropertyChanged(); }
     }
 
     public void Refresh()

@@ -12,7 +12,7 @@ namespace SupaGPO.Core.Roblox;
 /// offsets.json, plus kamera via rantai engine (DataModel → Workspace → CurrentCamera).
 /// Semua baca toleran: offset hilang / Roblox absen = keadaan normal (hasil kosong/0), tanpa throw.
 /// </summary>
-public sealed class RobloxMemoryReader : IDisposable
+public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
 {
     private readonly ProcessAttacher _attacher;
     private readonly RawMemory _memory = new();
@@ -36,6 +36,7 @@ public sealed class RobloxMemoryReader : IDisposable
     }
 
     public bool IsAttached => _attached && _process != 0;
+    public OffsetsSnapshot Offsets => _offsets;
     public int ProcessId => _attacher.ProcessId;
     internal nint Process => _process;
     public long ModuleBase => _exeBase;

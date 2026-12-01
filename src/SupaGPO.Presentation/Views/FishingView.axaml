@@ -43,7 +43,7 @@
                     <TextBlock Text="Rod slot (1-9):" Classes="label" />
                     <NumericUpDown Value="{Binding RodSlot}" Minimum="1" Maximum="9" />
                 </StackPanel>
-                <CheckBox Content="Equip rod on start (start with the rod unequipped Ã¢â‚¬â€ slot key toggles)"
+                <CheckBox Content="Equip rod on start (start with the rod unequipped; the slot key toggles)"
                           IsChecked="{Binding EquipOnStart}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="Bite timeout (s):" Classes="label" />
@@ -55,8 +55,19 @@
                     <Button Content="{Binding KeybindButtonText}" Command="{Binding ChangeKeybindCommand}" />
                     <CheckBox Content="Show overlay" IsChecked="{Binding ShowOverlay}" />
                 </StackPanel>
+
+                <TextBlock Text="Fishing spot" Classes="h2" />
+                <Border Classes="strip">
+                    <TextBlock Text="{Binding SetupText}" TextWrapping="Wrap" />
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Save fishing spot" Command="{Binding SaveSetupCommand}" IsEnabled="{Binding !Running}" />
+                    <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="Click, then within 3 seconds move the cursor over your fishing cast position in Roblox." />
+                </StackPanel>
+
+                <TextBlock Text="Common bait" Classes="h2" />
                 <CheckBox Content="Auto refill Common bait" IsChecked="{Binding AutoRefillBait}" />
-                <CheckBox Content="Walk to bait seller if prompt not in range" IsChecked="{Binding AutoWalkToBait}" IsEnabled="{Binding AutoRefillBait}" />
                 <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding AutoRefillBait}">
                     <TextBlock Text="Buy amount:" Classes="label" />
                     <NumericUpDown Value="{Binding RefillAmount}" Minimum="1" Maximum="99" />
@@ -64,21 +75,50 @@
                     <NumericUpDown Value="{Binding RefillEvery}" Minimum="1" Maximum="99" />
                     <TextBlock Text="catches" Classes="label" VerticalAlignment="Center" />
                 </StackPanel>
+                <CheckBox Content="Walk to the saved bait vendor spot and back" IsChecked="{Binding AutoWalkToBait}" IsEnabled="{Binding AutoRefillBait}" />
                 <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding AutoWalkToBait}">
-                    <TextBlock Text="Walk timeout (s):" Classes="label" />
+                    <Button Content="Save bait vendor spot" Command="{Binding SaveVendorCommand}" />
+                    <TextBlock Text="Walk timeout (s):" Classes="label" VerticalAlignment="Center" />
                     <NumericUpDown Value="{Binding WalkTimeoutSec}" Minimum="5" Maximum="60" />
                 </StackPanel>
                 <TextBlock Classes="caps" TextWrapping="Wrap"
-                           Text="Between sessions the macro presses E at the bait seller (prompt must be visible from your fishing spot), confirms the purchase, and closes the text bar. Bait count cannot be read from memory, so refill runs on a catch counter. Enable 'Walk to bait seller' to automatically navigate to the nearest bait shop if the prompt is out of range." />
+                           Text="Like the original macro, refill expects you to fish next to the Common Fish Bait vendor: it presses E, confirms the purchase and closes the text bar. Refill runs on a catch counter. Walking only happens to a vendor spot you saved yourself." />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsCraft}">
+            <StackPanel Spacing="10">
+                <CheckBox Content="Auto Craft Legendary bait at Sen" IsChecked="{Binding AutoCraft}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding AutoCraft}">
+                    <TextBlock Text="Every" Classes="label" VerticalAlignment="Center" />
+                    <NumericUpDown Value="{Binding CraftEvery}" Minimum="1" Maximum="999" />
+                    <TextBlock Text="catches · Craft Selected clicks:" Classes="label" VerticalAlignment="Center" />
+                    <NumericUpDown Value="{Binding CraftClicks}" Minimum="1" Maximum="20" />
+                </StackPanel>
+                <Border Classes="strip">
+                    <TextBlock Text="{Binding RouteText}" TextWrapping="Wrap" />
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Import route from original macro" Command="{Binding ImportRouteCommand}" />
+                    <Button Content="Dump GUI tree" Command="{Binding DumpGuiCommand}" />
+                    <TextBlock Text="GUI inset Y:" Classes="label" VerticalAlignment="Center" />
+                    <NumericUpDown Value="{Binding GuiInsetY}" Minimum="0" Maximum="120" />
+                </StackPanel>
+                <TextBlock Classes="caps" TextWrapping="Wrap"
+                           Text="Puts the rod away, walks the recorded route to Sen with a fixed camera (WASD only), presses E, clicks Craft Selected, walks back, restores the saved cast cursor and re-equips the rod. Needs a saved fishing spot within 10 studs of the route. The crafting menu is found by memory and not yet verified in game: if it fails, use Dump GUI tree while the menu is open and share the file." />
             </StackPanel>
         </Border>
 
         <Border Classes="card" IsVisible="{Binding IsLegBait}">
             <StackPanel Spacing="10">
-                <CheckBox Content="Auto buy Legendary bait at Trading Hub" IsChecked="{Binding AutoBuyLegBait}" />
+                <CheckBox Content="Auto buy Legendary bait at Trading Hub" IsChecked="{Binding AutoBuyLegBait}" IsEnabled="False" />
                 <TextBlock Classes="caps" TextWrapping="Wrap"
-                           Text="Coming soon Ã¢â‚¬â€ walks to the Trading Hub and buys Legendary bait before the session." />
+                           Text="Not available yet: the original macro does not ship a Trading Hub route, so this needs a recorded route first." />
             </StackPanel>
+        </Border>
+
+        <Border Classes="strip">
+            <TextBlock Text="{Binding ToolStatus}" TextWrapping="Wrap" />
         </Border>
 
         <!-- Offsets / versi -->

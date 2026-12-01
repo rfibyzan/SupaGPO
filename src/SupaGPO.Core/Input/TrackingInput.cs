@@ -26,4 +26,6 @@ public sealed class TrackingInput : IInput
     public void KeyUp(ushort virtualKey, bool extended = false) => _inner.KeyUp(virtualKey, extended);
     public void ReleaseAllKeys() => _inner.ReleaseAllKeys();
     public bool IsKeyHeld(ushort virtualKey) => _inner.IsKeyHeld(virtualKey);
+    public (int X, int Y)? GetCursorPosition() => _inner.GetCursorPosition();
+    public void MoveCursor(int screenX, int screenY) => _inner.MoveCursor(screenX, screenY);
 }

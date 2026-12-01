@@ -31,6 +31,8 @@ public sealed class InputDriver : IInput
     }
 
     public bool SetCursor(int x, int y) => InputNative.SetCursorPos(x, y);
+    public (int X, int Y)? GetCursorPosition() => InputNative.GetCursorPos(out var p) ? (p.X, p.Y) : null;
+    public void MoveCursor(int screenX, int screenY) => InputNative.SetCursorPos(screenX, screenY);
 
     public bool TryFocusWindow(nint hwnd, uint processId)
     {

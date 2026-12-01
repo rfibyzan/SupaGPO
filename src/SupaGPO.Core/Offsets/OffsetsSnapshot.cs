@@ -50,7 +50,11 @@ public sealed class OffsetsSnapshot
         var doc = JsonDocument.Parse(json);
         var snap = new OffsetsSnapshot();
         foreach (var prop in doc.RootElement.EnumerateObject())
-            snap._values[prop.Name] = ConvertToken(prop.Value);
+        {
+            // Format dumper langsung: grup bersarang di root ("Instance": { "Name": 0 }).
+            if (prop.Value.ValueKind == JsonValueKind.Object) snap.FlattenInto(prop.Value, prop.Name);
+            else snap._values[prop.Name] = ConvertToken(prop.Value);
+        }
 
         // Format wrapper provider (RbxDumperV2): offset asli berupa JSON string
         // ter-escape di properti "Offsets" + metadata "Roblox Version" di root.

@@ -1,331 +1,108 @@
-using SupaGPO.Core.Memory;
-using SupaGPO.Core.Offsets;
-using SupaGPO.Core.Process;
 using SupaGPO.Core.Diagnostics;
 
 namespace SupaGPO.Core.Roblox;
 
 /// <summary>
-/// Reads character position (HumanoidRootPart) and camera look vector for navigation.
-/// Uses the same memory reader infrastructure as fishing sensors.
+/// Character position (HumanoidRootPart) and camera look for navigation.
+/// Chain: DataModel → Players (class) → +Player.LocalPlayer → +Player.ModelInstance (character)
+/// → child "HumanoidRootPart" → BasePart.Primitive → Primitive.Position / Primitive.Rotation.
+/// Camera: Workspace.CurrentCamera → Camera.Rotation (LookVector = -Z column).
 /// </summary>
 public sealed class GpoCharacterReader
 {
-    private readonly RobloxMemoryReader _reader;
-    private long _character;
-    private long _hrp;
-    private long _lastUpdate;
-    private long _lastDebugLog;
+    private readonly RobloxInstances _inst;
+    private readonly Func<bool> _isAttached;
+    private readonly Func<long> _dataModel;
+    private readonly Func<long> _camera;
 
-    public GpoCharacterReader(RobloxMemoryReader reader) => _reader = reader;
+    private long _players, _localPlayer, _character, _hrp;
+    private string _lastState = string.Empty;
 
-    /// <summary>Current character world position (X, Y, Z). Null if not found.</summary>
+    public GpoCharacterReader(RobloxMemoryReader reader)
+        : this(new RobloxInstances(reader), () => reader.IsAttached, reader.ReadDataModel, reader.ReadCurrentCamera) { }
+
+    internal GpoCharacterReader(RobloxInstances instances, Func<bool> isAttached, Func<long> dataModel, Func<long> camera)
+    {
+        _inst = instances;
+        _isAttached = isAttached;
+        _dataModel = dataModel;
+        _camera = camera;
+    }
+
+    public RobloxInstances Instances => _inst;
+
+    /// <summary>HumanoidRootPart world position. Null when unavailable.</summary>
     public (double X, double Y, double Z)? Position { get; private set; }
 
-    /// <summary>Camera LookVector (X, Z) normalized. Null if not found.</summary>
+    /// <summary>Normalized horizontal camera LookVector (X, Z). Null when unavailable.</summary>
     public (double X, double Z)? CameraLook { get; private set; }
 
-    /// <summary>True if we have valid position data.</summary>
+    /// <summary>Normalized horizontal character LookVector (X, Z). Null when unavailable.</summary>
+    public (double X, double Z)? CharacterLook { get; private set; }
+
     public bool HasData => Position is not null;
 
-    /// <summary>
-    /// Refresh position and camera. Call once per tick before navigation.
-    /// Re-finds character every 2 seconds to handle respawn.
-    /// </summary>
+    /// <summary>Current LocalPlayer instance (0 when unresolved).</summary>
+    public long LocalPlayer => _localPlayer;
+
+    /// <summary>Current character model (0 when unresolved, e.g. while respawning).</summary>
+    public long Character => _character;
+
     public void Refresh()
     {
         try
         {
-            long now = Environment.TickCount64;
-            AppLog.Line($"[CHAR] Refresh called, Attached={_reader.IsAttached}");
-            if (!_reader.IsAttached) { Position = null; CameraLook = null; return; }
+            if (!_isAttached()) { Reset(); Report("detached"); return; }
 
-            // Re-find character every 2s or if lost
-            if (_character == 0 || now - _lastUpdate > 2000)
+            if (!RobloxInstances.IsValid(_localPlayer) || !RobloxInstances.IsValid(_players))
             {
-                _character = FindCharacter();
-                _hrp = 0;
-                _lastUpdate = now;
+                long dm = _dataModel();
+                _players = dm != 0 ? _inst.FindChildOfClass(dm, "Players") : 0;
+                _localPlayer = _players != 0 && _inst.Memory.Offsets.TryResolve("Player.LocalPlayer", out long lpOff)
+                    && _inst.Memory.TryReadPointer(_players + lpOff, out long lp) && RobloxInstances.IsValid(lp) ? lp : 0;
             }
 
-            if (_character != 0)
-            {
-                // Find HumanoidRootPart
-                if (_hrp == 0)
-                    _hrp = FindHumanoidRootPart(_character);
+            // Character pointer changes on respawn: re-read every tick (one pointer read).
+            long character = _localPlayer != 0 && _inst.Memory.Offsets.TryResolve("Player.ModelInstance", out long mo)
+                && _inst.Memory.TryReadPointer(_localPlayer + mo, out long c) && RobloxInstances.IsValid(c) ? c : 0;
+            if (character != _character) { _character = character; _hrp = 0; }
+            if (_character != 0 && _hrp == 0) _hrp = _inst.FindChild(_character, "HumanoidRootPart");
 
-                if (_hrp != 0 && ReadPartPosition(_hrp, out var pos))
-                    Position = pos;
-            }
+            Position = _hrp != 0 && _inst.TryGetPartPosition(_hrp, out var p) ? (p.X, p.Y, p.Z) : null;
+            if (Position is null) _hrp = 0;
+            CharacterLook = _hrp != 0 && _inst.TryGetPartLook(_hrp, out var hl) ? Flatten(hl) : null;
 
-            // Camera look vector (X, Z)
-            if (_reader.ReadCurrentCamera() is long cam && cam != 0)
-            {
-                if (_reader.TryReadFloat(cam + 0x150, out float lx) &&
-                    _reader.TryReadFloat(cam + 0x158, out float lz))
-                {
-                    double len = Math.Sqrt(lx * lx + lz * lz);
-                    if (len > 1e-6) CameraLook = (lx / len, lz / len);
-                }
-            }
+            long cam = _camera();
+            CameraLook = cam != 0 && _inst.TryGetCameraLook(cam, out var cl) ? Flatten(cl) : null;
 
-            // Debug log every 5 seconds
-            if (now - _lastDebugLog > 5000)
-            {
-                _lastDebugLog = now;
-                AppLog.Line($"[CHAR] HasData={HasData} Char=0x{_character:X} HRP=0x{_hrp:X} Pos={Position} CamLook={CameraLook}");
-            }
+            Report(_localPlayer == 0 ? "no LocalPlayer" : _character == 0 ? "no character" : Position is null ? "no HumanoidRootPart" : "ok");
         }
         catch (Exception ex)
         {
-            AppLog.Line($"[CHAR] Refresh exception: {ex.Message}");
+            AppLog.Error("Character reader", ex);
+            Reset();
         }
     }
 
-    private long FindCharacter()
+    private static (double X, double Z)? Flatten((float X, float Y, float Z) v)
     {
-        AppLog.Line("[CHAR] FindCharacter called");
-        // Try multiple ways to get LocalPlayer
-        long lp = 0;
-
-        // Method 1: Player.LocalPlayer from offsets
-        AppLog.Line("[CHAR] Trying Player.LocalPlayer offset...");
-        if (_reader._offsets.TryResolve("Player.LocalPlayer", out long playerLPOff))
-        {
-            AppLog.Line($"[CHAR] Player.LocalPlayer offset value: 0x{playerLPOff:X} ({playerLPOff})");
-        }
-        else
-        {
-            AppLog.Line("[CHAR] Player.LocalPlayer offset NOT FOUND in offsets");
-        }
-        if (_reader.TryReadModulePointer("Player.LocalPlayer", out long lp1))
-        {
-            AppLog.Line($"[CHAR] Player.LocalPlayer pointer read: 0x{lp1:X}");
-            if (RobloxMemoryReader.IsValidInstance(lp1))
-                lp = lp1;
-        }
-        else
-        {
-            AppLog.Line("[CHAR] TryReadModulePointer(Player.LocalPlayer) returned false");
-        }
-
-        // Method 2: Try DataModel -> Players -> LocalPlayer
-        if (lp == 0)
-        {
-            AppLog.Line("[CHAR] Trying DataModel -> Players -> LocalPlayer...");
-            long dm = _reader.ReadDataModel();
-            AppLog.Line($"[CHAR] DataModel: 0x{dm:X}");
-            if (dm != 0)
-            {
-                // Try to find Players service by iterating DataModel children
-                AppLog.Line("[CHAR] Scanning DataModel children for Players service...");
-                long players = FindServiceByName(dm, "Players");
-                if (players != 0)
-                {
-                    AppLog.Line($"[CHAR] Found Players service: 0x{players:X}");
-                    // Try to get LocalPlayer from Players service
-                    // Common offsets for Players.LocalPlayer
-                    long[] playerOffsets = [0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50];
-                    foreach (long off in playerOffsets)
-                    {
-                        if (_reader.TryReadPointer(players + off, out long lp2) &&
-                            RobloxMemoryReader.IsValidInstance(lp2))
-                        {
-                            AppLog.Line($"[CHAR] Found LocalPlayer at Players+0x{off:X} = 0x{lp2:X}");
-                            lp = lp2;
-                            break;
-                        }
-                    }
-                }
-                else
-                {
-                    AppLog.Line("[CHAR] Players service not found in DataModel children");
-                }
-            }
-            else
-            {
-                AppLog.Line("[CHAR] DataModel is 0");
-            }
-        }
-
-        if (lp == 0)
-        {
-            AppLog.Line("[CHAR] Failed to find LocalPlayer");
-            return 0;
-        }
-
-        // Try wider range of Character offsets
-        long[] charOffsets = [0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50, 0x58, 0x60];
-        foreach (long off in charOffsets)
-        {
-            if (_reader.TryReadPointer(lp + off, out long chr) &&
-                RobloxMemoryReader.IsValidInstance(chr))
-            {
-                AppLog.Line($"[CHAR] Found Character at offset 0x{off:X} = 0x{chr:X}");
-                return chr;
-            }
-        }
-
-        AppLog.Line("[CHAR] Character not found in known offsets");
-        return 0;
+        double len = Math.Sqrt(v.X * v.X + v.Z * v.Z);
+        return len > 1e-6 ? (v.X / len, v.Z / len) : null;
     }
 
-    private long FindServiceByName(long parent, string serviceName)
+    private void Reset()
     {
-        // Get ChildrenStart/ChildrenEnd offsets
-        if (!_reader._offsets.TryResolve("Instance.ChildrenStart", out long childrenOff) &&
-            !_reader._offsets.TryResolve("Children", out childrenOff))
-        {
-            AppLog.Line("[CHAR] No ChildrenStart offset for service scan");
-            return 0;
-        }
-
-        if (!_reader._offsets.TryResolve("Instance.Name", out long nameOff) &&
-            !_reader._offsets.TryResolve("Instance.ClassName", out nameOff))
-        {
-            AppLog.Line("[CHAR] No Name offset for service scan");
-            return 0;
-        }
-
-        long children = 0;
-        if (!_reader.TryReadPointer(parent + childrenOff, out children) || children == 0)
-        {
-            AppLog.Line("[CHAR] Children array pointer is 0");
-            return 0;
-        }
-
-        long childrenEnd = 0;
-        if (!_reader._offsets.TryResolve("Instance.ChildrenEnd", out long childrenEndOff) &&
-            !_reader._offsets.TryResolve("ChildrenEnd", out childrenEndOff))
-            return 0;
-        if (!_reader.TryReadPointer(parent + childrenEndOff, out childrenEnd) || childrenEnd == 0)
-            return 0;
-
-        long count = (childrenEnd - children) / 8;
-        if (count > 200) count = 200;
-
-        AppLog.Line($"[CHAR] Scanning {count} children for '{serviceName}' (children=0x{children:X}, childrenEnd=0x{childrenEnd:X})");
-
-        for (int i = 0; i < count; i++)
-        {
-            if (!_reader.TryReadPointer(children + i * 8, out long child) || child == 0)
-                continue;
-            if (!RobloxMemoryReader.IsValidInstance(child)) continue;
-
-            if (_reader.TryReadPointer(child + nameOff, out long namePtr) && namePtr != 0)
-            {
-                string name = _reader.ReadRobloxString(namePtr, _reader.StringLengthOffset());
-                if (string.Equals(name, serviceName, StringComparison.OrdinalIgnoreCase))
-                {
-                    AppLog.Line($"[CHAR] Found service '{serviceName}' at index {i} = 0x{child:X}");
-                    return child;
-                }
-                // Log first 10 children for debugging
-                if (i < 10)
-                    AppLog.Line($"[CHAR] Child {i}: name='{name}' addr=0x{child:X}");
-            }
-        }
-        return 0;
+        _players = _localPlayer = _character = _hrp = 0;
+        Position = null;
+        CameraLook = null;
+        CharacterLook = null;
     }
 
-    private long FindHumanoidRootPart(long character)
+    /// <summary>Logs only when the resolution state changes (no per-tick spam).</summary>
+    private void Report(string state)
     {
-        // Character -> FindFirstChild("HumanoidRootPart")
-        if (!_reader._offsets.TryResolve("Instance.ChildrenStart", out long childrenOff) &&
-            !_reader._offsets.TryResolve("Children", out childrenOff))
-        {
-            AppLog.Line("[CHAR] No ChildrenStart offset");
-            return 0;
-        }
-
-        if (!_reader._offsets.TryResolve("Instance.Name", out long nameOff) &&
-            !_reader._offsets.TryResolve("Instance.ClassName", out nameOff))
-        {
-            AppLog.Line("[CHAR] No Name offset");
-            return 0;
-        }
-
-        long children = 0;
-        if (!_reader.TryReadPointer(character + childrenOff, out children) || children == 0)
-        {
-            AppLog.Line("[CHAR] Children array pointer is 0");
-            return 0;
-        }
-
-        long childrenEnd = 0;
-        if (!_reader._offsets.TryResolve("Instance.ChildrenEnd", out long childrenEndOff) &&
-            !_reader._offsets.TryResolve("ChildrenEnd", out childrenEndOff))
-        {
-            AppLog.Line("[CHAR] No ChildrenEnd offset");
-            return 0;
-        }
-        if (!_reader.TryReadPointer(character + childrenEndOff, out childrenEnd) || childrenEnd == 0)
-        {
-            AppLog.Line("[CHAR] ChildrenEnd pointer is 0");
-            return 0;
-        }
-
-        // Iterate children array (Roblox uses std::vector-like: start, end)
-        long count = (childrenEnd - children) / 8;
-        if (count > 500) count = 500; // safety
-        if (count <= 0)
-        {
-            AppLog.Line("[CHAR] Invalid children count");
-            return 0;
-        }
-
-        AppLog.Line($"[CHAR] Scanning {count} children for HumanoidRootPart");
-
-        for (int i = 0; i < count; i++)
-        {
-            if (!_reader.TryReadPointer(children + i * 8, out long child) || child == 0)
-                continue;
-            if (!RobloxMemoryReader.IsValidInstance(child)) continue;
-
-            // Read name
-            if (_reader.TryReadPointer(child + nameOff, out long namePtr) && namePtr != 0)
-            {
-                string name = _reader.ReadRobloxString(namePtr, _reader.StringLengthOffset());
-                if (string.Equals(name, "HumanoidRootPart", StringComparison.OrdinalIgnoreCase))
-                {
-                    AppLog.Line($"[CHAR] Found HumanoidRootPart at index {i} = 0x{child:X}");
-                    return child;
-                }
-                // Also check for common variations
-                if (string.Equals(name, "HumanoidRootPart", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("RootPart", StringComparison.OrdinalIgnoreCase))
-                {
-                    AppLog.Line($"[CHAR] Found RootPart variant: {name} at index {i} = 0x{child:X}");
-                    return child;
-                }
-            }
-        }
-
-        AppLog.Line("[CHAR] HumanoidRootPart not found in children");
-        return 0;
-    }
-
-    private bool ReadPartPosition(long part, out (double X, double Y, double Z) pos)
-    {
-        pos = (0, 0, 0);
-        // Part.Position usually at offset 0xC0-0xD0 from instance start
-        // Also try 0x150-0x160 (some versions have it at different offsets)
-        long[] posOffsets = [0xA0, 0xB0, 0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8, 0xF0, 0x150, 0x158, 0x160];
-        foreach (long off in posOffsets)
-        {
-            if (RobloxMemoryReader.IsValidInstance(part + off) &&
-                _reader.TryReadFloat(part + off, out float x) &&
-                _reader.TryReadFloat(part + off + 4, out float y) &&
-                _reader.TryReadFloat(part + off + 8, out float z))
-            {
-                // Sanity check: position should be reasonable for Fish Hub area
-                if (Math.Abs(x) < 10000 && Math.Abs(y) < 10000 && Math.Abs(z) < 10000)
-                {
-                    pos = (x, y, z);
-                    return true;
-                }
-            }
-        }
-        return false;
+        if (state == _lastState) return;
+        _lastState = state;
+        AppLog.Line($"[CHAR] {state}");
     }
 }

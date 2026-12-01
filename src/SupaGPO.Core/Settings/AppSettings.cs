@@ -18,7 +18,24 @@ public sealed record FishingSettings(
     bool AutoBuyLegBait = false,
     bool EquipOnStart = false,
     bool AutoWalkToBait = false,
-    int WalkTimeoutSec = 20);
+    int WalkTimeoutSec = 20,
+    bool AutoCraft = false,
+    int CraftEvery = 25,
+    string CraftRoutePath = "",
+    int CraftClicks = 1,
+    double? BaitVendorX = null,
+    double? BaitVendorZ = null);
+
+/// <summary>
+/// Saved fishing spot (original: SavedFishingSetup, CaptureFishingCamera, CaptureFishingCursor):
+/// character position and facing, camera look, and the cast cursor as a fraction of the client area.
+/// </summary>
+public sealed record FishingSetup(
+    double X, double Y, double Z,
+    double CharLookX, double CharLookZ,
+    double CamLookX, double CamLookZ,
+    double CursorU, double CursorV,
+    DateTime CapturedAtUtc);
 
 /// <summary>Loot automation: AutoOpenChests + AutoStoreChestFruits (from Grand Piece.exe strings).</summary>
 public sealed record LootSettings(bool Enabled = false, bool AutoOpenChests = true, bool AutoStoreFruits = true);
@@ -66,6 +83,14 @@ public sealed class AppSettings
 
     private FishingSettings _fishing = new();
     public FishingSettings Fishing { get => _fishing; set => Set(ref _fishing, value, nameof(Fishing)); }
+
+    private FishingSetup? _fishingSetup;
+    /// <summary>Saved fishing spot; null until the user saves one.</summary>
+    public FishingSetup? FishingSetup
+    {
+        get => _fishingSetup;
+        set { if (Equals(_fishingSetup, value)) return; _fishingSetup = value; Changed?.Invoke(nameof(FishingSetup)); }
+    }
 
     private LootSettings _loot = new();
     public LootSettings Loot { get => _loot; set => Set(ref _loot, value, nameof(Loot)); }

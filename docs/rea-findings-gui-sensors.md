@@ -177,3 +177,91 @@ Perbaikan (meniru cara SupaZero yang terbukti berhasil):
 - UI 3 tab (Halloween/Fishing/Webhooks) meniru layout asli; sub-tab General + Auto buy leg bait; tombol Start fishing F3; timer + penghitung minigame; badge CONNECTED. Warna tetap Of*.
 - Test: 78/78 hijau (ReelBarAnalyzerTests frame sintetis, GpoFishingMacroTests state machine).
 - Belum diuji live di GPO (deteksi piksel butuh capture beruntun saat memancing).
+
+## Update 2026-12-02 — target RE berganti; payload asli ditemukan
+
+**`Grand Piece.exe` di folder Macros bukan lagi macro Astro.** SHA256 sekarang
+`F17C1A17D92E764252756BF17428F1E4D18B5AFCE8482BE49A9A0F0C40C09166` (manifest launcher
+masih mengharapkan `001197AD…`, v1.0.10). Isinya app Rust/egui 0.29 ("Grand Piece - Macro
+Tool", "Automation features will be implemented here."), dibangun dari
+`C:\Users\Asus\Documents\Craft Anything\grand-piece\app` — scaffold, tanpa logika macro.
+
+Payload asli yang ter-unpack ada di
+`%LOCALAPPDATA%\AstroGpoTrickOrTreat\Runtime\9940A598876FF4F89D3E\` (30 Okt 2026):
+`GpoTrickOrTreat.Native.exe` (SHA256 `C810AEC8…E084B`, NativeAOT + Avalonia/Skia) dan `map/`:
+`fishing-crafting-route.json` (543 sampel, checkpoint `fishing` idx 38 → `crafting` idx 542),
+`fishing-setup.json` (CFrame kamera/karakter, FOV 70, zoom 20.8, kursor cast 955,370 @1920x1080,
+placeId 116480749200627), `navigation.json`/`geometry.jsonl` (peta jalan event Halloween),
+`shop-catalog.json`. Jadikan folder Runtime ini target REA berikutnya.
+
+Temuan string UTF-16 payload baru (bounded scan, 10.796 string):
+
+* Common bait: "stand by the Common Fish Bait E prompt", "Requires the Common Fish Bait vendor
+  nearby. Disabled while Trading Hub auto refill is enabled" → **asli tidak berjalan ke toko**;
+  tidak ada koordinat toko bawaan.
+* Auto Craft: "Crafts Legendary bait at Sen, returns to your fishing spot, and resumes fishing";
+  status: to crafting → crafting location reached → waiting for crafting menu → opening/reading
+  legendary fish list → verifying craft complete → returning to saved fishing spot → restoring
+  fishing camera → resuming fishing. Guard: "Fishing spot must be within 10 studs of the recorded
+  route", "Move within 150 studs of the recorded fishing route", "Could not put away the fishing
+  rod before walking", "Crafting interrupted by death or respawn".
+* Fishing: "350 ms cast dispatched", "Fishing 17-second watchdog", bait priority Legendary → Common,
+  "Reconnecting fishing reader after repeated read failure".
+* Settings record fields baru: `BaitAutoBuy`, `BaitRefillAmount`, `LegendaryRefill`, `FishingRodSlot`,
+  `BasketSlot`, `Gura*`, `FishPredT`/`FishVelAlpha`/`BarPredT`/`BarVelAlpha`, `Kp/Ki/Kd`,
+  `CenterZoneRatio`, `CenterPulse*` (parameter controller reel visual), `Webhook`, `SummaryMinutes`.
+
+Diterapkan:
+
+* Build diperbaiki (`using` hilang di `RuntimeHost`).
+* Dihapus: auto-test bait saat startup (karakter bisa bergerak sendiri begitu app dibuka) dan
+  hotkey debug tersembunyi F4/F5 (`Thread.Sleep` di callback timer). Loop Test Bait tidak lagi
+  berputar tanpa batas saat jendela Roblox tidak ada.
+* `BaitShopPositions`: koordinat toko karangan dihapus; refill default = E di dekat vendor
+  (seperti asli); jalan kaki hanya ke spot vendor yang disimpan user.
+* `RecordedFishingRoute`: loader format rute asli + validasi 10/150 stud + jalur maju/mundur
+  sepanjang sampel. Cek data asli: spot fishing tersimpan 2.96 stud dari rute (lolos).
+* Tests: 113/113 hijau.
+
+Belum: Auto Craft end-to-end (menu crafting Sen perlu kalibrasi live), parameter PID/prediksi
+reel asli (nilai default butuh dekompilasi payload NativeAOT).
+
+## Fase 1 (2026-12-02) — fondasi memori + Auto Craft
+
+Koreksi temuan lama: payload baru **memang** membandingkan nama instance/GUI. Konstanta nama
+8–16 karakter dikompilasi sebagai perbandingan vektor (wilayah UTF-16 `0x01A79xxx`, terlihat
+"terpotong-tumpuk"): `Fishing Baits`, `Common Fish Bait`, `Rare Fruit Chest`, `fishing complete`,
+`TextLabel`, `ActionText`, `ButtonText`, `Blacksmith Sen`, `ImageButton`, `TextButton`,
+`Craft Selected`, `Interact`, `HumanoidRootPart`, `Humanoid`, `Container`, `Pumpkin Bag/Basket`.
+Nama ≤8 karakter menjadi immediate (tak terlihat sebagai string). Nama method terkait:
+`ReadCommonBaitCount`, `ReadBaitDialogueText`, `ReadLegendaryCraft`, `ReadCraftNavigation`,
+`LegendaryCraftRunner`, `LegendaryCraftView`, `SavedFishingSetup`, `CaptureFishingCamera`,
+`RestoreFishingCamera`, `CaptureFishingCursor`, `RestoreCastingCursor`, `TestCraftRoute`.
+Navigasi asli: "Fixed-camera WASD", "no camera turning or jumping".
+
+Perbaikan pembaca memori (sebelumnya struktural salah; tervalidasi terhadap SupaZero yang terbukti jalan):
+
+* `RobloxInstances` (baru): nama via `[inst+NameContainer]+Name`, kelas via ClassDescriptor,
+  children = kontainer `{begin, end}` slot 16 byte, std::string UTF-8 (inline ≤15 / heap).
+  Sebelumnya: slot 8 byte langsung di instance + decode UTF-16 → tree-walk tidak mungkin jalan.
+* `GpoCharacterReader` ditulis ulang: Players (kelas) → `+Player.LocalPlayer` → `+Player.ModelInstance`
+  → `HumanoidRootPart` → `BasePart.Primitive` → `Primitive.Position/Rotation`; kamera via
+  `Camera.Rotation`. Sebelumnya: LocalPlayer dibaca dari module base, character & posisi ditebak
+  dari daftar offset, log tiap tick.
+* `OffsetsSnapshot.Load` kini juga mem-flatten format dumper langsung (grup bersarang di root).
+
+Fitur baru:
+
+* `FishingSetup` (spot tersimpan: posisi, arah, kamera, kursor cast relatif) + hitung mundur 3 dtk;
+  kursor cast dipulihkan sebelum tiap cast (RestoreCastingCursor).
+* `RouteWalker`: kamera tetap, 8 arah WASD, gagal saat macet (tanpa lompat/putar kamera).
+* `LegendaryCraftRunner` + `GuiCraftMenu`: simpan rod → rute ke Sen → E → tunggu menu →
+  klik "Craft Selected" (nama ATAU teks) → kembali → pulihkan kursor → equip rod; abort bila respawn.
+  Rute diimpor dari runtime asli (cek nyata: 543 sampel, 129 waypoint tiap arah, spot asli lolos 10 stud).
+* Spot vendor bait tersimpan (pengganti koordinat palsu) + `GuiTreeDumper` untuk kalibrasi live.
+* Tests: 132/132.
+
+Belum terverifikasi live / belum dibuat: posisi klik GUI (inset top bar default 58 px, AbsoluteSize
+diinferensikan = AbsolutePosition+8 karena dump melaporkan 0), daftar legendary fish (baca/scroll/verifikasi
+jumlah berkurang), pembacaan jumlah bait dari GUI, Trading Hub (tidak ada data rute di payload asli),
+nilai default tuning reel (dekompilasi Ghidra masih berjalan).

@@ -6,7 +6,7 @@ using SupaGPO.Core.Visual;
 
 namespace SupaGPO.Core.Fishing;
 
-public enum FishingPhase { Idle, EquipRod, CastDown, CastUp, WaitBite, Reel, Cooldown, Refill }
+public enum FishingPhase { Idle, EquipRod, CastDown, CastUp, WaitBite, Reel, Cooldown, Refill, Craft }
 
 /// <summary>
 /// Macro fishing GPO (rekonstruksi Grand Piece.exe): cast = klik singkat; tunggu bite
@@ -34,6 +34,11 @@ public sealed class GpoFishingMacro
     private readonly BaitRefillController _refill;
     private readonly GpoCharacterReader? _characterReader;
     private readonly GpoNavigator? _navigator;
+    private readonly LegendaryCraftRunner? _craft;
+    private readonly Func<RecordedFishingRoute?> _craftRoute;
+    private readonly Func<FishingSetup?> _setup;
+    private readonly Action _refreshCharacter;
+    private int _lastCraftMinigames = -1;
     private int _refillSkipTriggers; // bait penuh → lewati sejumlah trigger refill
     private int _lastRefillMinigames = -1; // penanda: trigger minigame ini sudah diproses
     private Thread? _thread;
@@ -50,7 +55,9 @@ public sealed class GpoFishingMacro
     public GpoFishingMacro(IInput input, IGameScreen screen, Func<FishingSettings> settings,
         Func<uint> processId, Func<long>? now = null, bool autoThread = true,
         ReelDebugDumper? debug = null,
-        GpoCharacterReader? characterReader = null, GpoNavigator? navigator = null)
+        GpoCharacterReader? characterReader = null, GpoNavigator? navigator = null,
+        LegendaryCraftRunner? craft = null, Func<RecordedFishingRoute?>? craftRoute = null,
+        Func<FishingSetup?>? setup = null, Action? refreshCharacter = null)
     {
         _input = input;
         _screen = screen;
@@ -62,6 +69,10 @@ public sealed class GpoFishingMacro
         _characterReader = characterReader;
         _navigator = navigator;
         _refill = new BaitRefillController(input, screen, settings, characterReader, navigator, debug);
+        _craft = craft;
+        _craftRoute = craftRoute ?? (() => null);
+        _setup = setup ?? (() => null);
+        _refreshCharacter = refreshCharacter ?? (() => characterReader?.Refresh());
     }
 
     private readonly bool _autoThread;
@@ -89,6 +100,7 @@ public sealed class GpoFishingMacro
             _biteTimeouts = 0;
             _refillSkipTriggers = 0;
             _lastRefillMinigames = -1;
+            _lastCraftMinigames = -1;
             _lastSeen = 0;
             _roi = null;
             _controller.Reset();
@@ -114,6 +126,7 @@ public sealed class GpoFishingMacro
             _thread?.Join(1500);
             _thread = null;
             Running = false;
+            _craft?.Cancel();
             _lastElapsed = _now() - _startedAt;
             ReleaseLeft();
             Phase = FishingPhase.Idle;
@@ -172,6 +185,7 @@ public sealed class GpoFishingMacro
                 return 400;
 
             case FishingPhase.CastDown:
+                RestoreCastingCursor(rect);
                 _input.LeftDown();
                 _leftDown = true;
                 Enter(FishingPhase.CastUp, now);
@@ -249,6 +263,8 @@ public sealed class GpoFishingMacro
             case FishingPhase.Cooldown:
                 if (now >= _cooldownUntil)
                 {
+                    if (TryStartCraft(now)) return 100;
+
                     // Isi ulang bait: tiap N minigame (counter sejak start; bait tak bisa dibaca
                     // dari memori). Bait penuh (teks merah) → lewati beberapa trigger.
                     bool due = S.AutoRefillBait && Minigames > 0 &&
@@ -284,9 +300,64 @@ public sealed class GpoFishingMacro
                 return 100;
             }
 
+            case FishingPhase.Craft:
+            {
+                _refreshCharacter();
+                var (sleep, status) = _craft!.Step(now);
+                SetStatus(status);
+                if (!_craft.Finished) return sleep;
+                _debug?.Log(now, $"CRAFT-END state={_craft.State} reason={_craft.FailureReason}");
+                if (_craft.State == CraftState.Failed)
+                {
+                    AppLog.Line($"Auto Craft stopped: {_craft.FailureReason}");
+                    // Original stops rather than fishing from an unknown spot after a failed trip.
+                    StopFromMacroThread(_craft.FailureReason ?? "Auto Craft stopped");
+                    return 100;
+                }
+                Enter(FishingPhase.CastDown, now);
+                return 300;
+            }
+
             default:
                 return 200;
         }
+    }
+
+    /// <summary>Starts an Auto Craft trip every <c>CraftEvery</c> minigames when enabled and configured.</summary>
+    private bool TryStartCraft(long now)
+    {
+        if (_craft is null || !S.AutoCraft || Minigames == 0 || _lastCraftMinigames == Minigames
+            || Minigames % Math.Max(1, S.CraftEvery) != 0) return false;
+        _lastCraftMinigames = Minigames;
+        _refreshCharacter();
+        if (!_craft.Start(_craftRoute(), _setup(), S, now))
+        {
+            AppLog.Line($"Auto Craft skipped: {_craft.FailureReason}");
+            SetStatus($"Auto Craft skipped: {_craft.FailureReason}");
+            return false;
+        }
+        ReleaseLeft();
+        Enter(FishingPhase.Craft, now);
+        _debug?.Log(now, $"CRAFT-START minigames={Minigames}");
+        return true;
+    }
+
+    /// <summary>Original RestoreCastingCursor: put the cursor back on the saved cast position before casting.</summary>
+    private void RestoreCastingCursor(PixelRect client)
+    {
+        if (_setup() is not { } s) return;
+        _input.MoveCursor(client.X + (int)Math.Round(s.CursorU * client.W), client.Y + (int)Math.Round(s.CursorV * client.H));
+    }
+
+    private void StopFromMacroThread(string reason)
+    {
+        _stop = true;
+        Running = false;
+        _lastElapsed = _now() - _startedAt;
+        ReleaseLeft();
+        Phase = FishingPhase.Idle;
+        SetStatus($"Fishing stopped · {reason}");
+        RunningChanged?.Invoke(false);
     }
 
     private int StepReel(ReelReading reading, long now)
@@ -361,6 +432,7 @@ public sealed class GpoFishingMacro
             FishingPhase.WaitBite => "Waiting for bite…",
             FishingPhase.Reel => "Reeling…",
             FishingPhase.Refill => "Refilling bait…",
+            FishingPhase.Craft => "Auto Craft…",
             _ => StatusText,
         });
     }

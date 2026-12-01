@@ -24,8 +24,8 @@ public enum RefillState
 
 /// <summary>
 /// Isi ulang Common bait di Fish Hub:
-/// - Jika AutoWalkToBait: jalan ke nearest bait shop → E → Yes → ketik jumlah → Buy → tutup "..." → jalan balik ke spot
-/// - Jika tidak: E dari posisi mancing (harus dalam jangkauan prompt)
+/// - Default (seperti asli): berdiri di dekat prompt E vendor Common Fish Bait → E → Yes → ketik jumlah → Buy → tutup "..."
+/// - AutoWalkToBait + spot vendor tersimpan: jalan ke spot itu dulu, lalu jalan balik ke spot mancing
 /// Semua klik dijaga di dalam bar dialog terdeteksi (tanpa bar = tidak klik).
 /// </summary>
 public sealed class BaitRefillController
@@ -50,6 +50,7 @@ public sealed class BaitRefillController
     private bool _dumped;
     private (double X, double Z) _fishingSpot;
     private (double X, double Z) _targetShop;
+    private bool _walked;
 
     public BaitRefillController(IInput input, IGameScreen screen, Func<FishingSettings> settings,
         GpoCharacterReader? characterReader = null, GpoNavigator? navigator = null,
@@ -71,7 +72,11 @@ public sealed class BaitRefillController
     public void Start(long now)
     {
         var s = _settings();
-        _state = s.AutoWalkToBait && _navigator is not null && _characterReader is not null
+        bool hasVendor;
+        if (s.BaitVendorX is double vx && s.BaitVendorZ is double vz) { _targetShop = (vx, vz); hasVendor = true; }
+        else hasVendor = BaitShopPositions.TryGetSavedVendor(out _targetShop);
+        _walked = s.AutoWalkToBait && hasVendor && _navigator is not null && _characterReader is not null;
+        _state = _walked
             ? RefillState.WalkToSeller
             : RefillState.PressE;
 
@@ -159,11 +164,6 @@ public sealed class BaitRefillController
     {
         if (_navigator is null || _characterReader is null)
         { Transition(RefillState.PressE, now, 0); return (0, "Nav not ready — pressing E"); }
-
-        // Find nearest bait shop from current position (or fishing spot)
-        double fromX = _characterReader.Position?.X ?? _fishingSpot.X;
-        double fromZ = _characterReader.Position?.Z ?? _fishingSpot.Z;
-        _targetShop = BaitShopPositions.Nearest(fromX, fromZ);
 
         _navigator.WalkTo(_targetShop.X, _targetShop.Z, arriveRadius: 3.5);
         bool arrived = _navigator.Update(now);
@@ -262,7 +262,7 @@ public sealed class BaitRefillController
             case RefillState.WaitBar:
                 CloseBar(scan, client, now);
                 // After buying, walk back if we walked to seller
-                if (_settings().AutoWalkToBait && _navigator is not null)
+                if (_walked && _navigator is not null)
                 {
                     Transition(RefillState.WalkBackToSpot, now, 500);
                     return (500, "Purchase done — returning to fishing spot");

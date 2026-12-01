@@ -22,4 +22,8 @@ public interface IInput
     void KeyUp(ushort virtualKey, bool extended = false);
     void ReleaseAllKeys();
     bool IsKeyHeld(ushort virtualKey);
+
+    // Cursor (screen coordinates). Defaults keep test fakes source-compatible.
+    (int X, int Y)? GetCursorPosition() => null;
+    void MoveCursor(int screenX, int screenY) { }
 }
