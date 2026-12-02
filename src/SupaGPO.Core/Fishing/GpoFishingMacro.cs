@@ -29,6 +29,9 @@ public sealed class GpoFishingMacro
     private readonly Func<uint> _processId;
     private readonly Func<long> _now;
     private readonly ReelDebugDumper? _debug;
+    private readonly MouseHoldGuard _hold = new();
+    private CraftState _craftLoggedState;
+    private string? _craftLoggedStatus;
     private readonly object _gate = new();
     private readonly ReelController _controller = new();
     private readonly BaitRefillController _refill;
@@ -320,6 +323,7 @@ public sealed class GpoFishingMacro
                 _reelBill = 0; // original clears the tracked FishingUIBill when casting
                 _input.LeftDown();
                 _leftDown = true;
+                _debug?.Log(now, $"CAST memUi={_memUiSeen}");
                 Enter(FishingPhase.CastUp, now);
                 SetStatus("Fishing · casting");
                 return Math.Max(10, S.CastClickMs);
@@ -457,6 +461,12 @@ public sealed class GpoFishingMacro
                 _refreshCharacter();
                 var (sleep, status) = _craft!.Step(now);
                 SetStatus(status);
+                // Every craft step goes to the app log, like "Sell:"; walking only when the leg changes.
+                bool walking = _craft.State is CraftState.WalkToCraft or CraftState.WalkBack;
+                if (walking ? _craft.State != _craftLoggedState : status != _craftLoggedStatus)
+                    AppLog.Line($"Craft: [{_craft.State}] {status}");
+                _craftLoggedState = _craft.State;
+                _craftLoggedStatus = status;
                 if (!_craft.Finished) return sleep;
                 _debug?.Log(now, $"CRAFT-END state={_craft.State} reason={_craft.FailureReason}");
                 if (_craft.State == CraftState.Failed)
@@ -816,6 +826,7 @@ public sealed class GpoFishingMacro
     /// </summary>
     private int StepMemoryWait(FishingUiReading? ui, long now, PixelRect rect)
     {
+        TraceUi(ui, now);
         if (ui is null)
         {
             ReleaseLeft();
@@ -833,6 +844,7 @@ public sealed class GpoFishingMacro
                 _biteTimeouts = 0;
                 _reelSince = now;
                 _reel.Reset(Seconds(now));
+                _hold.Reset();
                 _frozenSince = 0;
                 _recoverUntil = 0;
                 _debug?.Log(now, $"BITE source=memory minigames={Minigames}");
@@ -930,10 +942,21 @@ public sealed class GpoFishingMacro
         var decision = _reel.Decide(ui.Metrics, PerfectVisualReelTuning.Engine, Seconds(now));
         LastReelMode = decision.Mode;
         LastProgress = Math.Clamp(1 - Math.Abs(decision.Error), 0, 1);
-        if (decision.Held && !_leftDown) { _input.LeftDown(); _leftDown = true; }
-        else if (!decision.Held && _leftDown) { _input.LeftUp(); _leftDown = false; }
+        switch (_hold.Step(now, decision.Held, _leftDown, ui.Metrics.Bar, ui.PlayerHeight))
+        {
+            case HoldAction.Press:
+                _input.LeftDown();
+                _leftDown = true;
+                break;
+            case HoldAction.Release:
+                if (decision.Held) _debug?.Log(now, "HOLD-LOST bar not rising while held · pressing again");
+                else if (!_leftDown) _debug?.Log(now, "RELEASE-LOST bar not falling while released · releasing again");
+                _input.LeftUp();
+                _leftDown = false;
+                break;
+        }
         _debug?.Log(now, $"TRACK mode={decision.Mode} bar={ui.Metrics.Bar:F4} fish={ui.Metrics.Fish:F4} " +
-            $"size={ui.PlayerHeight:F4} err={decision.Error:F4} u={decision.Control:F2} hold={decision.Held}");
+            $"size={ui.PlayerHeight:F4} err={decision.Error:F4} u={decision.Control:F2} hold={decision.Held} down={_leftDown}");
         SetStatus("Fishing · tracking");
         return TrackPollMs;
     }
@@ -1020,7 +1043,23 @@ public sealed class GpoFishingMacro
 
     private void SetStatus(string text)
     {
-        if (StatusText != text) { StatusText = text; StatusChanged?.Invoke(); }
+        if (StatusText == text) return;
+        StatusText = text;
+        // Outside the reel (which updates every frame) every status goes to the reel log, so a stall between
+        // casts (bait selector, camera, errands) shows up there.
+        if (Phase != FishingPhase.Reel) _debug?.Log(_now(), $"STATUS [{Phase}] {text}");
+        StatusChanged?.Invoke();
+    }
+
+    private string? _uiState;
+
+    /// <summary>Logs when the memory reading of the minigame UI changes kind (unreadable / no UI / idle / running).</summary>
+    private void TraceUi(FishingUiReading? ui, long now)
+    {
+        string state = ui is null ? "unreadable" : ui.Active ? "running" : ui.HasUi ? "idle" : "no FishingUIBill";
+        if (state == _uiState) return;
+        _uiState = state;
+        _debug?.Log(now, $"UI {state} [{Phase}]");
     }
 
     private void ReleaseLeft()

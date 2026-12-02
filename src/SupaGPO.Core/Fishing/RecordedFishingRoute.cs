@@ -130,11 +130,9 @@ public sealed class RecordedFishingRoute
     public IReadOnlyList<Vector3> PathTo(Vector3 from, int toIndex, float minSpacing = 4f)
     {
         if (toIndex < 0 || toIndex >= Samples.Count) throw new ArgumentOutOfRangeException(nameof(toIndex));
-        int start = NearestSampleIndex(from);
-        int step = toIndex >= start ? 1 : -1;
         var path = new List<Vector3>();
         Vector3 last = from;
-        for (int i = start; i != toIndex + step; i += step)
+        foreach (int i in ShortestChain(NearestSampleIndex(from), toIndex))
         {
             bool isLast = i == toIndex;
             if (isLast || GpoPathPlanner.HorizontalDistance(Samples[i], last) >= minSpacing)
@@ -144,6 +142,66 @@ public sealed class RecordedFishingRoute
             }
         }
         return path;
+    }
+
+    /// <summary>Samples this close (horizontally, at about the same height) count as joined: both were walked.</summary>
+    public const float JoinStuds = 3f, JoinMaxRise = 2f;
+
+    private List<int>[]? _joins;
+
+    /// <summary>
+    /// Shortest chain of sample indices from <paramref name="from"/> to <paramref name="to"/>, moving between
+    /// consecutive samples or between joined ones (Dijkstra on horizontal distance). The recording itself may
+    /// wander: live 2026-12-03 it circles the pond and strays out and back before heading to Sen, 616 studs for a
+    /// 112-stud trip. Where it passes its own track the chain cuts across instead of retracing the detour.
+    /// </summary>
+    private List<int> ShortestChain(int from, int to)
+    {
+        int n = Samples.Count;
+        _joins ??= BuildJoins();
+        var dist = new float[n];
+        var prev = new int[n];
+        Array.Fill(dist, float.MaxValue);
+        Array.Fill(prev, -1);
+        dist[from] = 0;
+        var queue = new PriorityQueue<int, float>();
+        queue.Enqueue(from, 0);
+        while (queue.TryDequeue(out int u, out float d))
+        {
+            if (d > dist[u]) continue;
+            if (u == to) break;
+            void Relax(int v)
+            {
+                float nd = d + GpoPathPlanner.HorizontalDistance(Samples[u], Samples[v]);
+                if (nd >= dist[v]) return;
+                dist[v] = nd;
+                prev[v] = u;
+                queue.Enqueue(v, nd);
+            }
+            if (u > 0) Relax(u - 1);
+            if (u + 1 < n) Relax(u + 1);
+            foreach (int v in _joins[u]) Relax(v);
+        }
+        var chain = new List<int>();
+        for (int i = to; i != -1; i = prev[i]) chain.Add(i);
+        chain.Reverse();
+        return chain;
+    }
+
+    private List<int>[] BuildJoins()
+    {
+        int n = Samples.Count;
+        var joins = new List<int>[n];
+        for (int i = 0; i < n; i++) joins[i] = new();
+        for (int i = 0; i < n; i++)
+            for (int j = i + 2; j < n; j++)
+                if (MathF.Abs(Samples[i].Y - Samples[j].Y) <= JoinMaxRise
+                    && GpoPathPlanner.HorizontalDistance(Samples[i], Samples[j]) <= JoinStuds)
+                {
+                    joins[i].Add(j);
+                    joins[j].Add(i);
+                }
+        return joins;
     }
 
     public IReadOnlyList<Vector3>? PathToCheckpoint(Vector3 from, string checkpoint, float minSpacing = 4f) =>

@@ -24,7 +24,7 @@ public static class GuiTreeDumper
     public static readonly string[] FocusSections =
     [
         "FishingUIBill", "FishingBaitGui", "ProximityPrompts", "NPCCHAT", "Dialogue",
-        "Crafting", "Inventory", "StoreFruit", "BackpackGui", "Notifications",
+        "Crafting", "craftCountSelector", "Inventory", "StoreFruit", "BackpackGui", "Notifications",
     ];
 
     /// <summary>

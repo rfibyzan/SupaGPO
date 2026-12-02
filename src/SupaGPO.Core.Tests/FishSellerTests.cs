@@ -137,6 +137,11 @@ public class FishSellerTests
     [InlineData("Sell [1] Crimson Snapper for 1944 Peli?", "Crimson Snapper", false, true)]
     [InlineData("Sell ALL [1] Golden Tigerfin for 14253 Peli?", "Tigerfin", true, false)]
     [InlineData("Sell [1] Crimson Snapper for 1944 Peli?", "Crimson Snapper", true, false)]
+    // Live 2026-12-03: a single sale has no brackets, and every one of them was declined.
+    [InlineData("Sell 1 Crimson Snapper for 2976 Peli?", "Crimson Snapper", false, true)]
+    [InlineData("Sell 1 Skeletal Shark for 13989 Peli?", "Skeletal Shark", false, true)]
+    [InlineData("Sell 1 Golden Tigerfin for 14253 Peli?", "Tigerfin", false, false)]
+    [InlineData("Sell 1 Crimson Snapper for 2976 Peli?", "Crimson Snapper", true, false)]
     public void IsOurSale_MatchesNameAndKindExactly(string text, string fish, bool all, bool ok) =>
         Assert.Equal(ok, FishSellRunner.IsOurSale(text, fish, all));
 

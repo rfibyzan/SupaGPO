@@ -451,12 +451,13 @@ public sealed class FishSellRunner(IFishSellerGui gui, IInput input, GuiClicker 
     }
 
     /// <summary>
-    /// "Sell ALL [36] Crimson Snappers for 69984 Peli?" / "Sell [1] Crimson Snapper for 1944 Peli?": the fish name must
+    /// "Sell ALL [36] Crimson Snappers for 69984 Peli?" / "Sell 1 Crimson Snapper for 2976 Peli?": the fish name must
     /// match exactly (plural s/es allowed), so "Golden Tigerfin" never passes for "Tigerfin".
     /// </summary>
     public static bool IsOurSale(string text, string fish, bool all)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^\s*Sell\s+(?<all>ALL\s+)?\[\d[\d,]*\]\s+(?<name>.+?)\s+for\s+[\d,]+\s+Peli",
+        // The count is bracketed in "Sell ALL [36] …" but bare in a single sale (live 2026-12-03: "Sell 1 Fangfish for 1574 Peli?").
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^\s*Sell\s+(?<all>ALL\s+)?(?:\[\d[\d,]*\]|\d[\d,]*)\s+(?<name>.+?)\s+for\s+[\d,]+\s+Peli",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (!m.Success || m.Groups["all"].Success != all) return false;
         string name = m.Groups["name"].Value.Trim();

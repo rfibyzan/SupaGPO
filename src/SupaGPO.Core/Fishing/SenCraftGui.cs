@@ -20,8 +20,18 @@ public sealed record SenMenu(GuiRect? Close, GuiRect? LegendaryBait, bool Legend
         && int.Parse(m.Groups[1].Value) >= int.Parse(m.Groups[2].Value) && int.Parse(m.Groups[2].Value) > 0;
 }
 
+/// <summary>
+/// The amount window GPO opens when CRAFT is pressed on a stack of more than one fish
+/// (PlayerGui/craftCountSelector/Main, verified live 2026-12-03): Slider/AmountRow/AmountInput (TextBox) with the
+/// "Legendary Fish Bait" Value label beside it, OptionsFrame/Accept "Craft Selected" and OptionsFrame/Decline "Craft 1".
+/// </summary>
+public sealed record CraftCountSelector(GuiRect? Amount, GuiRect? Label, GuiRect? CraftSelected, GuiRect? CraftOne);
+
 public interface ISenCraftGui
 {
+    CraftCountSelector? CountSelector();
+    /// <summary>The amount box now holds <paramref name="expected"/>.</summary>
+    bool AmountTextIs(string expected);
     /// <summary>"Blacksmith Sen · Interact" prompt on screen; <paramref name="key"/> = its key (T).</summary>
     bool SenPromptVisible(out ushort key);
     NpcChat? Chat();
@@ -37,6 +47,26 @@ public sealed class SenCraftGui(RobloxInstances inst, Func<long> localPlayer, Ba
     private long PlayerGui() => localPlayer() is long lp && lp != 0 ? inst.FindChild(lp, "PlayerGui") : 0;
     private long Child(long parent, string name) => parent == 0 ? 0 : inst.FindChild(parent, name);
     private string Text(long gui) => gui == 0 ? "" : inst.GetGuiText(gui);
+
+    private readonly TextBoxText _amountText = new(inst);
+    private long _amountBox;
+
+    public CraftCountSelector? CountSelector()
+    {
+        long main = Child(Child(PlayerGui(), "craftCountSelector"), "Main");
+        if (main == 0 || inst.IsGuiShown(main) != true) return null;
+        long options = Child(main, "OptionsFrame");
+        long row = Child(Child(main, "Slider"), "AmountRow");
+        _amountBox = Child(row, "AmountInput");
+        return new CraftCountSelector(bait.AbsRect(_amountBox), bait.AbsRect(Child(row, "Value")),
+            Button(Child(options, "Accept"), "Craft Selected"), Button(Child(options, "Decline"), "Craft 1"));
+    }
+
+    /// <summary>A button's rect, only when its label reads <paramref name="label"/> (never click a stranger's button).</summary>
+    private GuiRect? Button(long button, string label) =>
+        Text(Child(button, "Text")).Trim().Equals(label, StringComparison.OrdinalIgnoreCase) ? bait.AbsRect(button) : null;
+
+    public bool AmountTextIs(string expected) => _amountText.Is(_amountBox, expected);
 
     public NpcChat? Chat() => shop.Chat();
     public SellConfirmation? Confirmation() => seller.Confirmation();

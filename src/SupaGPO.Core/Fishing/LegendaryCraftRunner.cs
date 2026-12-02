@@ -7,7 +7,7 @@ namespace SupaGPO.Core.Fishing;
 
 public enum CraftState
 {
-    Idle, PutAwayRod, WalkToCraft, Interact, Chat, WaitMenu, SelectBait, OpenSlot, PickFish, Craft, Confirm, AfterCraft,
+    Idle, PutAwayRod, WalkToCraft, Interact, Chat, WaitMenu, SelectBait, OpenSlot, PickFish, Craft, Confirm, ChooseAmount, AfterCraft,
     CloseMenu, WalkBack, Restore, EquipRod, Done, Failed
 }
 
@@ -18,8 +18,9 @@ public enum CraftState
 /// prompt → Yes ("If you have Blueprints…") → close the "Take a look!" bar with "..." → Legendary Fish Bait →
 /// + slot → pick a Legendary fish → CRAFT (Accept a confirmation if one shows) → repeat while Legendary fish
 /// remain and the Legendary bait is under 300 → Close. Death/respawn aborts ("Crafting interrupted by death or
-/// respawn"). Fish with x1 are crafted first: with more than one the game shows an amount slider that is not
-/// handled yet.
+/// respawn"). For a stack of more than one fish CRAFT opens the amount window (craftCountSelector): the amount
+/// (the stack, capped by the room under 300) is typed and checked, then "Craft Selected"; if the typed amount
+/// cannot be confirmed, "Craft 1" instead, so no more is ever crafted than intended.
 /// </summary>
 public sealed class LegendaryCraftRunner
 {
@@ -40,6 +41,11 @@ public sealed class LegendaryCraftRunner
     private long _since, _character, _nextAt;
     private int _tries, _barClicks, _baitRoom, _interactTries;
     private string? _craftingFish;
+    private int _craftingCount;     // the stack size of the fish put in the slot
+    private int _batch = 1;         // bait the pending craft makes
+    private int _typeTries;
+    private bool _amountSent;       // "Craft Selected" or "Craft 1" clicked
+    public const int MaxTypeTries = 3;
 
     public CraftState State { get; private set; } = CraftState.Idle;
     public string? FailureReason { get; private set; }
@@ -197,7 +203,7 @@ public sealed class LegendaryCraftRunner
             {
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
                 if (m.SlotFilled) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
-                // x1 first: crafting a stack of more than one opens an amount slider (not handled yet).
+                // x1 first: those craft without the amount window.
                 var fish = m.Fish.Where(f => f.Count > 0 && f.Button is not null).OrderBy(f => f.Count == 1 ? 0 : 1).FirstOrDefault();
                 if (fish is null)
                 {
@@ -207,6 +213,7 @@ public sealed class LegendaryCraftRunner
                 }
                 if (++_tries > MaxTries) return Fail($"Auto Craft · could not put {fish.Name} in the slot");
                 _craftingFish = fish.Name;
+                _craftingCount = fish.Count;
                 _clicker.Click(client, fish.Button!.Value);
                 _nextAt = now + StepMs;
                 return (100, $"Auto Craft · choosing {fish.Name}");
@@ -218,13 +225,20 @@ public sealed class LegendaryCraftRunner
                 if (!m.SlotFilled) { Enter(CraftState.OpenSlot, now); return (50, "Auto Craft · slot empty"); }
                 if (m.Craft is not GuiRect craft) return Fail("Auto Craft · CRAFT button not found");
                 _clicker.Click(client, craft);
+                _batch = 1;
+                _typeTries = 0;
+                _amountSent = false;
                 Enter(CraftState.Confirm, now);
                 _nextAt = now + 400;
                 return (100, $"Auto Craft · CRAFT ({_craftingFish})");
             }
 
+            case CraftState.ChooseAmount:
+                return ChooseAmount(now, client);
+
             case CraftState.Confirm:
             {
+                if (!_amountSent && _gui.CountSelector() is not null) { Enter(CraftState.ChooseAmount, now); return (50, "Auto Craft · choosing the amount"); }
                 if (_gui.Confirmation() is { Accept: GuiRect accept }) _clicker.Click(client, accept);
                 else if (now - _since < ConfirmWaitMs && _gui.Menu() is { SlotFilled: true }) return (100, "Auto Craft · waiting for the craft");
                 Enter(CraftState.AfterCraft, now);
@@ -237,20 +251,22 @@ public sealed class LegendaryCraftRunner
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
                 if (m.SlotFilled)
                 {
-                    // Still filled after the craft: an amount slider or a failed craft. Stop safely.
+                    // Still filled after the craft: the craft failed. Stop safely.
                     Enter(CraftState.CloseMenu, now);
-                    return (50, "Auto Craft · craft did not complete (amount slider?) · closing");
+                    return (50, "Auto Craft · craft did not complete · closing");
                 }
-                Crafted++;
-                _baitRoom--;
+                Crafted += _batch;
+                _baitRoom -= _batch;
                 Enter(CraftState.OpenSlot, now);
                 return (50, $"Auto Craft · crafted {Crafted} Legendary bait");
             }
 
             case CraftState.CloseMenu:
             {
-                if (_gui.Confirmation() is { Decline: GuiRect no }) { _clicker.Click(client, no); _nextAt = now + 500; return (100, "Auto Craft · closing"); }
-                if (_gui.Menu() is { Close: GuiRect x }) { _clicker.Click(client, x); _nextAt = now + StepMs; return (100, "Auto Craft · closing the menu"); }
+                // Capped: a menu that still reads as open after X (2026-12-03: GPO disables the Crafting ScreenGui
+                // and leaves Main Visible) must not keep the macro clicking forever.
+                if (_tries < MaxTries && _gui.Confirmation() is { Decline: GuiRect no }) { _tries++; _clicker.Click(client, no); _nextAt = now + 500; return (100, "Auto Craft · closing"); }
+                if (_tries < MaxTries && _gui.Menu() is { Close: GuiRect x }) { _tries++; _clicker.Click(client, x); _nextAt = now + StepMs; return (100, "Auto Craft · closing the menu"); }
                 if (_gui.Chat() is { } c && now - _since < 6000)
                 {
                     if ((c.EndChat ?? c.Stop) is GuiRect end) _clicker.Click(client, end);
@@ -315,6 +331,50 @@ public sealed class LegendaryCraftRunner
         RouteWalkStatus.NoPosition => $"Auto Craft · lost character position walking {leg}",
         _ => $"Auto Craft · walking {leg} failed",
     };
+
+    /// <summary>
+    /// The amount window after CRAFT on a stack: type the stack (capped by the room under 300), check that the box
+    /// holds it, then "Craft Selected". One fish wanted, or the amount still unconfirmed after
+    /// <see cref="MaxTypeTries"/> tries: "Craft 1". Back to <see cref="CraftState.Confirm"/> once the window closes.
+    /// </summary>
+    private (int, string) ChooseAmount(long now, PixelRect client)
+    {
+        if (_gui.CountSelector() is not { } sel)
+        {
+            _amountSent = true;
+            Enter(CraftState.Confirm, now);
+            return (50, "Auto Craft · crafting");
+        }
+        if (_amountSent)
+        {
+            if (now - _since > MenuTimeoutMs) return Fail("Auto Craft · the amount window did not close");
+            return (100, "Auto Craft · waiting for the amount window to close");
+        }
+        int want = Math.Clamp(Math.Min(_craftingCount, _baitRoom), 1, 9999);
+        string text = want.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (want > 1 && _typeTries > 0 && _gui.AmountTextIs(text) && sel.CraftSelected is GuiRect selected)
+            return SendAmount(client, selected, want, now, $"Auto Craft · Craft Selected ({want} {_craftingFish})");
+        if (want == 1 || _typeTries >= MaxTypeTries || sel.Amount is not GuiRect box)
+        {
+            if (sel.CraftOne is not GuiRect one) return Fail("Auto Craft · Craft 1 button not found");
+            return SendAmount(client, one, 1, now, $"Auto Craft · Craft 1 ({_craftingFish})");
+        }
+        // On a retry, click the label beside the box first: a box that keeps its focus does not clear itself.
+        _clicker.TypeInto(client, box, text, _typeTries > 0 ? sel.Label : null, selectAll: true);
+        _typeTries++;
+        _nextAt = now + 500;
+        return (100, $"Auto Craft · typing the amount {want}");
+    }
+
+    private (int, string) SendAmount(PixelRect client, GuiRect button, int batch, long now, string status)
+    {
+        _clicker.Click(client, button);
+        _batch = batch;
+        _amountSent = true;
+        _since = now;
+        _nextAt = now + StepMs;
+        return (100, status);
+    }
 
     private (int, string) Fail(string reason)
     {

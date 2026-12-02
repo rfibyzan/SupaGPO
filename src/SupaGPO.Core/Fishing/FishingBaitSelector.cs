@@ -243,6 +243,40 @@ public sealed class GuiClicker(IInput input, Action<int>? sleep = null)
     }
 
     /// <summary>
+    /// Types into a Roblox TextBox. The bait shop's box clears itself when it gains focus, so clicking it and
+    /// typing is enough there. Sen's craft amount box keeps its text (live 2026-12-03: "1" + "4" became "14"),
+    /// so <paramref name="selectAll"/> presses Ctrl+A first, as the original 0x14052FB00 does, and the digits
+    /// replace the selection (not Backspace: outside a focused box it drops the held tool). A box that still has
+    /// focus does not clear again, so a retry first clicks <paramref name="blurAt"/>, an inert spot of the same
+    /// window, to drop the focus. Digits are typed 25 ms apart.
+    /// </summary>
+    public bool TypeInto(PixelRect client, GuiRect box, string text, GuiRect? blurAt = null, bool selectAll = false)
+    {
+        if (blurAt is GuiRect blur)
+        {
+            Click(client, blur);
+            _sleep(150);
+        }
+        if (!Click(client, box)) return false;
+        _sleep(150);
+        if (selectAll)
+        {
+            input.KeyDown(0x11);            // VK_CONTROL
+            _sleep(25);
+            input.TapKey(0x41);             // A
+            _sleep(25);
+            input.KeyUp(0x11);
+            _sleep(50);
+        }
+        foreach (char ch in text)
+        {
+            input.TapKey((ushort)ch);
+            _sleep(25);
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Mouse wheel over a GUI element (e.g. a ScrollingFrame). Without the hover first, Roblox treats the
     /// wheel as camera zoom. Does nothing when the rect is off screen.
     /// </summary>

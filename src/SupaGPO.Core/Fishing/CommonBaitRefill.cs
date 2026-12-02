@@ -29,7 +29,7 @@ public interface IBaitShopGui
 public sealed class BaitShopGui(RobloxInstances inst, Func<long> localPlayer, FishingBaitGui bait) : IBaitShopGui
 {
     private long _textBox;
-    private readonly List<long> _textBoxOffsets = new();
+    private readonly TextBoxText _boxText = new(inst);
 
     private long PlayerGui() => localPlayer() is long lp && lp != 0 ? inst.FindChild(lp, "PlayerGui") : 0;
     private long Child(long parent, string name) => parent == 0 ? 0 : inst.FindChild(parent, name);
@@ -80,9 +80,9 @@ public sealed class BaitShopGui(RobloxInstances inst, Func<long> localPlayer, Fi
             if (!Shown(frame)) continue;
             long count = Child(frame, "count"), buy = Child(frame, "buy"), cancel = Child(frame, "cancel");
             if (count == 0 || buy == 0 || cancel == 0 || inst.GetClassName(count) != "TextBox") continue;
-            if (count != _textBox) { _textBox = count; _textBoxOffsets.Clear(); }
+            _textBox = count;
             return new QuantityPrompt(Dialogue(frame), bait.AbsRect(count), bait.AbsRect(buy), bait.AbsRect(cancel),
-                ReadTextBox(count));
+                _boxText.Read(count));
         }
         return null;
     }
@@ -130,30 +130,8 @@ public sealed class BaitShopGui(RobloxInstances inst, Func<long> localPlayer, Fi
         return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
     }
 
-    private string ReadTextBox(long box)
-    {
-        if (!inst.Memory.Offsets.TryResolve("GuiObject.Text", out long baseOff)) return "";
-        foreach (long off in _textBoxOffsets)
-        {
-            string s = inst.ReadStdString(box + off);
-            if (s.Length > 0) return s;
-        }
-        return inst.ReadStdString(box + baseOff);
-    }
-
-    /// <summary>
-    /// TextBox.Text does not sit at the TextLabel offset. Like the original, scan std::strings from
-    /// GuiObject.Text − 0x400 to + 0x1000 (8-byte steps) for the value just typed and remember the hits.
-    /// </summary>
-    public bool CountTextIs(string expected)
-    {
-        if (_textBox == 0 || !inst.Memory.Offsets.TryResolve("GuiObject.Text", out long baseOff)) return false;
-        if (_textBoxOffsets.Any(o => inst.ReadStdString(_textBox + o) == expected)) return true;
-        _textBoxOffsets.Clear();
-        for (long o = Math.Max(0, baseOff - 0x400); o <= baseOff + 0x1000; o += 8)
-            if (inst.ReadStdString(_textBox + o) == expected) _textBoxOffsets.Add(o);
-        return _textBoxOffsets.Count > 0;
-    }
+    /// <summary>The quantity box last read by <see cref="Quantity"/> now holds <paramref name="expected"/>.</summary>
+    public bool CountTextIs(string expected) => _boxText.Is(_textBox, expected);
 }
 
 /// <summary>
@@ -331,7 +309,9 @@ public sealed class CommonBaitRefill(IBaitShopGui gui, IInput input, GuiClicker 
             {
                 var q = gui.Quantity();
                 if (q?.Count is not GuiRect box) return true;
-                if (TypeInto(client, box, _qty.ToString(CultureInfo.InvariantCulture), refocus: _typeTries > 0)) { _typeTries++; _state = S.Check; _nextCheckAt = now + 500; }
+                // On a retry, click the empty dialogue area above the buttons to drop the box's focus.
+                GuiRect? blur = _typeTries > 0 ? new GuiRect(box.X, box.Y - box.H * 3, box.W, box.H) : null;
+                if (clicker.TypeInto(client, box, _qty.ToString(CultureInfo.InvariantCulture), blur)) { _typeTries++; _state = S.Check; _nextCheckAt = now + 500; }
                 return true;
             }
             case S.Check:
@@ -446,28 +426,6 @@ public sealed class CommonBaitRefill(IBaitShopGui gui, IInput input, GuiClicker 
         return Math.Min(want, max);
     }
 
-    /// <summary>
-    /// Roblox TextBoxes clear themselves when they gain focus, so clicking the box and typing is enough
-    /// (no Ctrl+A as in the original 0x14052FB00, no Backspace). A box that still has focus does not clear
-    /// again, so a retry first clicks the empty dialogue area above the buttons to drop the focus.
-    /// Digits are typed 25 ms apart.
-    /// </summary>
-    private bool TypeInto(PixelRect client, GuiRect box, string text, bool refocus = false)
-    {
-        if (refocus)
-        {
-            clicker.Click(client, new GuiRect(box.X, box.Y - box.H * 3, box.W, box.H));
-            _sleep(150);
-        }
-        if (!clicker.Click(client, box)) return false;
-        _sleep(150);
-        foreach (char ch in text)
-        {
-            input.TapKey((ushort)ch);
-            _sleep(25);
-        }
-        return true;
-    }
 }
 
 /// <summary>When the Common bait refill buys.</summary>

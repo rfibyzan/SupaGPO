@@ -14,19 +14,33 @@ public sealed class GpoCharacterReader
     private readonly Func<bool> _isAttached;
     private readonly Func<long> _dataModel;
     private readonly Func<long> _camera;
+    private readonly Func<long> _now;
 
-    private long _players, _localPlayer, _character, _hrp;
+    /// <summary>How often the cached LocalPlayer is checked against the live game (teleport, rejoin).</summary>
+    public const long StaleCheckMs = 1000;
+
+    private long _players, _localPlayer, _character, _hrp, _dataModelSeen, _checkedAt;
+
+    /// <summary>The cached Player is no longer the game's LocalPlayer: another DataModel, or Players points elsewhere.</summary>
+    private bool IsStale()
+    {
+        if (_dataModel() != _dataModelSeen) return true;
+        return _inst.Memory.Offsets.TryResolve("Player.LocalPlayer", out long lpOff)
+            && _inst.Memory.TryReadPointer(_players + lpOff, out long lp) && lp != _localPlayer;
+    }
     private string _lastState = string.Empty;
 
     public GpoCharacterReader(RobloxMemoryReader reader)
         : this(new RobloxInstances(reader), () => reader.IsAttached, reader.ReadDataModel, reader.ReadCurrentCamera) { }
 
-    internal GpoCharacterReader(RobloxInstances instances, Func<bool> isAttached, Func<long> dataModel, Func<long> camera)
+    internal GpoCharacterReader(RobloxInstances instances, Func<bool> isAttached, Func<long> dataModel, Func<long> camera,
+        Func<long>? now = null)
     {
         _inst = instances;
         _isAttached = isAttached;
         _dataModel = dataModel;
         _camera = camera;
+        _now = now ?? (() => Environment.TickCount64);
     }
 
     public RobloxInstances Instances => _inst;
@@ -70,9 +84,24 @@ public sealed class GpoCharacterReader
         {
             if (!_isAttached()) { Reset(); Report("detached"); return; }
 
+            // A teleport or rejoin leaves the old Player in memory, where its pointer still looks valid: check the
+            // cached one against the live game now and then (live 2026-12-03: "PlayerGui not found" until a restart).
+            long t = _now();
+            if (_localPlayer != 0 && t - _checkedAt >= StaleCheckMs)
+            {
+                _checkedAt = t;
+                if (IsStale())
+                {
+                    AppLog.Line("[CHAR] LocalPlayer changed (teleport or rejoin) · re-resolving");
+                    Reset();
+                }
+            }
+
             if (!RobloxInstances.IsValid(_localPlayer) || !RobloxInstances.IsValid(_players))
             {
                 long dm = _dataModel();
+                _dataModelSeen = dm;
+                _checkedAt = t;
                 _players = dm != 0 ? _inst.FindChildOfClass(dm, "Players") : 0;
                 _localPlayer = _players != 0 && _inst.Memory.Offsets.TryResolve("Player.LocalPlayer", out long lpOff)
                     && _inst.Memory.TryReadPointer(_players + lpOff, out long lp) && RobloxInstances.IsValid(lp) ? lp : 0;
@@ -81,6 +110,10 @@ public sealed class GpoCharacterReader
                     long playerGui = _inst.FindChild(_localPlayer, "PlayerGui");
                     bool ok = playerGui != 0 && _inst.CalibrateGuiVisible(playerGui);
                     AppLog.Line(ok ? $"[GUI] {_inst.VisibleOffsetInfo}" : "[GUI] could not verify GuiObject.Visible");
+                    if (!(_inst.Memory.Offsets.TryResolve("GuiObject.ScreenGui_Enabled", out long en) && en > 0))
+                        AppLog.Line(playerGui != 0 && _inst.CalibrateScreenGuiEnabled(playerGui)
+                            ? $"[GUI] ScreenGui.Enabled {RobloxInstances.KnownScreenGuiEnabled} (verified on HUD/BackpackGui)"
+                            : "[GUI] ScreenGui.Enabled unknown: closed menus may still read as open");
                 }
             }
 

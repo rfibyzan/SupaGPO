@@ -348,10 +348,41 @@ public sealed class RobloxInstances(IRobloxMemory memory)
         return true;
     }
 
-    /// <summary>ScreenGui.Enabled; null when the offset is unknown (some dumps report 0).</summary>
-    public bool? GetScreenGuiEnabled(long screenGui) =>
-        IsValid(screenGui) && Off.TryResolve("GuiObject.ScreenGui_Enabled", out long o) && o > 0
-            && memory.TryReadByte(screenGui + o, out byte b) ? b != 0 : null;
+    /// <summary>ScreenGui.Enabled measured live 2026-12-03 (Roblox version-a6be0dc9d0dd480e), for files that say 0.</summary>
+    public const long KnownScreenGuiEnabled = 0x260;
+
+    private long _screenGuiEnabledOffset;
+
+    /// <summary>
+    /// When the offsets file has no ScreenGui.Enabled, checks <see cref="KnownScreenGuiEnabled"/> on the ScreenGuis
+    /// under <paramref name="playerGui"/>: every one must read 0 or 1 and the always-shown HUD and BackpackGui
+    /// must read 1. Anything else means Roblox moved the field, and Enabled stays unknown.
+    /// </summary>
+    public bool CalibrateScreenGuiEnabled(long playerGui)
+    {
+        _screenGuiEnabledOffset = 0;
+        int always = 0;
+        foreach (long s in GetChildren(playerGui))
+        {
+            if (GetClassName(s) != "ScreenGui") continue;
+            if (!memory.TryReadByte(s + KnownScreenGuiEnabled, out byte b) || b > 1) return false;
+            if (GetName(s) is "HUD" or "BackpackGui")
+            {
+                if (b != 1) return false;
+                always++;
+            }
+        }
+        if (always < 2) return false;
+        _screenGuiEnabledOffset = KnownScreenGuiEnabled;
+        return true;
+    }
+
+    /// <summary>ScreenGui.Enabled; null when the offset is unknown (some dumps report 0) and was not calibrated.</summary>
+    public bool? GetScreenGuiEnabled(long screenGui)
+    {
+        long o = Off.TryResolve("GuiObject.ScreenGui_Enabled", out long f) && f > 0 ? f : _screenGuiEnabledOffset;
+        return IsValid(screenGui) && o > 0 && memory.TryReadByte(screenGui + o, out byte b) ? b != 0 : null;
+    }
 
     /// <summary>A UDim2 as Roblox stores it: X {Scale float, Offset int}, Y {Scale float, Offset int}.</summary>
     public readonly record struct UDim2(float XScale, int XOffset, float YScale, int YOffset);

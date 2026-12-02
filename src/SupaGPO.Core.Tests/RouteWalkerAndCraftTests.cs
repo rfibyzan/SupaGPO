@@ -84,10 +84,34 @@ public class RouteWalkerAndCraftTests
         public static readonly GuiRect Go = new(100, 900, 100, 30), Dots = new(300, 900, 100, 30), Bait = new(700, 600, 200, 20),
             List = new(690, 340, 240, 380), Slot = new(1080, 320, 60, 60), Craft = new(1056, 714, 112, 28), Close = new(1232, 222, 42, 42);
         public bool ChatOpen, MenuOpen, BarOpen, Selected, ListOpen;
+        /// <summary>The menu still reads as open after X (the Crafting ScreenGui disabled behind an unknown offset).</summary>
+        public bool MenuSticks;
+        public int CloseClicks;
         public string? InSlot;
         public readonly List<(string Name, int Count)> Fish = new() { ("Jack-O'-Bite", 1), ("Golden Tigerfin", 1) };
         public int LegendaryBait = 279;
         private int _seen;
+
+        // craftCountSelector: opens on CRAFT when the fish in the slot is a stack of more than one.
+        public static readonly GuiRect AmountBox = new(714, 470, 172, 46), AmountLabel = new(906, 470, 300, 46),
+            CraftSelected = new(812, 569, 121, 34), CraftOne = new(987, 569, 121, 34);
+        public bool SelectorOpen, AmountReadable = true;
+        public string Typed = "";
+        private bool _typing, _ctrl, _allSelected;
+        public readonly List<int> CraftedBatches = new();
+        public CraftCountSelector? CountSelector() => SelectorOpen ? new CraftCountSelector(AmountBox, AmountLabel, CraftSelected, CraftOne) : null;
+        public bool AmountTextIs(string expected) => AmountReadable && Typed == expected;
+
+        private void CraftFromSlot(int amount)
+        {
+            int i = Fish.FindIndex(f => f.Name == InSlot);
+            amount = Math.Min(amount, Fish[i].Count);
+            Fish[i] = (Fish[i].Name, Fish[i].Count - amount);
+            if (Fish[i].Count == 0) Fish.RemoveAt(i);
+            InSlot = null;
+            LegendaryBait += amount;
+            CraftedBatches.Add(amount);
+        }
 
         public static GuiRect FishRect(int i) => new(1280, 270 + i * 35, 270, 25);
         public bool SenPromptVisible(out ushort key) { key = 'T'; return GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(0, 0, -40)) <= 6; }
@@ -107,23 +131,37 @@ public class RouteWalkerAndCraftTests
             for (; _seen < calls.Count; _seen++)
             {
                 if (calls[_seen] == $"TapKey{(int)'T'}") ChatOpen = true;
+                if (calls[_seen] == "KeyDown17") _ctrl = true;
+                if (calls[_seen] == "KeyUp17") _ctrl = false;
+                if (_typing && _ctrl && calls[_seen] == "TapKey65") _allSelected = true;   // Ctrl+A
+                if (_typing && calls[_seen].StartsWith("TapKey") && int.Parse(calls[_seen][6..]) is >= 0x30 and <= 0x39 and var k)
+                {
+                    Typed = (_allSelected ? "" : Typed) + (char)k;                        // typing replaces a selection
+                    _allSelected = false;
+                }
                 if (calls[_seen] != "LeftDown") continue;
                 string? move = calls.Take(_seen).LastOrDefault(c => c.StartsWith("MoveCursor"));
                 if (move is null) continue;
                 var xy = move[10..].Split(',').Select(int.Parse).ToArray();
                 bool At(GuiRect r) => r.Contains(xy[0], xy[1]);
+                _typing = false;
+                _allSelected = false;
+                if (SelectorOpen)
+                {
+                    if (At(AmountBox)) _typing = true;                       // live 2026-12-03: the box keeps its text on focus
+                    else if (At(CraftSelected)) { CraftFromSlot(int.TryParse(Typed, out int n) && n > 0 ? n : 1); SelectorOpen = false; }
+                    else if (At(CraftOne)) { CraftFromSlot(1); SelectorOpen = false; }
+                    continue;
+                }
                 if (ChatOpen && !MenuOpen && At(Go)) { MenuOpen = true; BarOpen = true; }
                 else if (MenuOpen && BarOpen && At(Dots)) BarOpen = false;
-                else if (MenuOpen && At(Close)) { MenuOpen = false; ChatOpen = false; }
+                else if (MenuOpen && At(Close)) { CloseClicks++; MenuOpen = MenuSticks; ChatOpen = false; }
                 else if (MenuOpen && At(Bait)) Selected = true;
                 else if (MenuOpen && Selected && At(Slot)) ListOpen = Fish.Any(f => f.Count > 0);
                 else if (MenuOpen && At(Craft) && InSlot is not null)
                 {
-                    int i = Fish.FindIndex(f => f.Name == InSlot);
-                    Fish[i] = (Fish[i].Name, Fish[i].Count - 1);
-                    if (Fish[i].Count == 0) Fish.RemoveAt(i);
-                    InSlot = null;
-                    LegendaryBait++;
+                    if (Fish.First(f => f.Name == InSlot).Count > 1) { SelectorOpen = true; Typed = "1"; }   // the window opens at 1
+                    else CraftFromSlot(1);
                 }
                 else if (MenuOpen && ListOpen)
                 {
@@ -199,6 +237,20 @@ public class RouteWalkerAndCraftTests
     }
 
     [Fact]
+    public void Craft_MenuThatStillReadsOpen_StopsClickingX_AndReturnsToFish()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.MenuSticks = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);
+        Assert.InRange(sen.CloseClicks, 1, 5);
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
+    }
+
+    [Fact]
     public void Craft_StopsAtThe300BaitCap()
     {
         var (runner, sim, sen) = Craft();
@@ -208,6 +260,53 @@ public class RouteWalkerAndCraftTests
         Run(runner, sim, sen, ref t);
         Assert.Equal(1, runner.Crafted);
         Assert.Single(sen.Fish);
+    }
+
+    [Fact]
+    public void Craft_Stack_TypesTheAmount_AndCraftsTheWholeStackAtOnce()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Tigerfin", 4));
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal([4], sen.CraftedBatches);                            // one "Craft Selected" of 4
+        Assert.Equal(4, runner.Crafted);
+        Assert.Equal(283, sen.LegendaryBait);
+        Assert.Empty(sen.Fish);
+    }
+
+    [Fact]
+    public void Craft_Stack_AmountIsCappedByTheBaitRoom()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Tigerfin", 4));
+        sen.LegendaryBait = 298;                                           // room for two
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal([2], sen.CraftedBatches);
+        Assert.Equal(300, sen.LegendaryBait);
+        Assert.Equal(("Golden Tigerfin", 2), Assert.Single(sen.Fish));
+    }
+
+    [Fact]
+    public void Craft_Stack_AmountNotVerified_CraftsOneAtATime()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Swordfish", 3));
+        sen.AmountReadable = false;                                        // the typed amount cannot be confirmed
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal([1, 1, 1], sen.CraftedBatches);                      // "Craft 1" each time, never an unchecked amount
+        Assert.Equal(3, runner.Crafted);
+        Assert.Empty(sen.Fish);
     }
 
     [Fact]
