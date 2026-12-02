@@ -33,9 +33,11 @@ public class FishingViewModel : ObservableObject, IPageViewModel
     public ICommand UpdateOffsetsCommand { get; }
     public ICommand TestBaitRefillCommand { get; }
     public ICommand SaveSetupCommand { get; }
+    public ICommand RemoveSetupCommand { get; }
     public ICommand SaveVendorCommand { get; }
     public ICommand ImportRouteCommand { get; }
     public ICommand DumpGuiCommand { get; }
+    public ICommand RestoreCameraCommand { get; }
 
     public FishingViewModel()
     {
@@ -64,10 +66,30 @@ public class FishingViewModel : ObservableObject, IPageViewModel
             }
             ToolStatus = _host.SaveFishingSetup();
             OnPropertyChanged(nameof(SetupText));
+            OnPropertyChanged(nameof(HasSetup));
+            OnPropertyChanged(nameof(CanRemoveSetup));
+        });
+        RemoveSetupCommand = new RelayCommand(_ =>
+        {
+            ToolStatus = _host.RemoveFishingSetup();
+            OnPropertyChanged(nameof(SetupText));
+            OnPropertyChanged(nameof(HasSetup));
+            OnPropertyChanged(nameof(CanRemoveSetup));
         });
         SaveVendorCommand = new RelayCommand(_ => ToolStatus = _host.SaveBaitVendorSpot());
         ImportRouteCommand = new RelayCommand(_ => { ToolStatus = _host.ImportRouteFromOriginal(); OnPropertyChanged(nameof(RouteText)); });
         DumpGuiCommand = new RelayCommand(_ => ToolStatus = _host.DumpGui());
+        RestoreCameraCommand = new RelayCommand(async _ =>
+        {
+            ToolStatus = "Restoring the saved fishing camera…";
+            ToolStatus = await _host.RestoreCameraNowAsync();
+        });
+    }
+
+    public bool RestoreCamera
+    {
+        get => _host.Settings.Fishing.RestoreCamera;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { RestoreCamera = value }; OnPropertyChanged(); }
     }
 
     public bool Running => _host.Macro.Running;
@@ -192,6 +214,69 @@ public class FishingViewModel : ObservableObject, IPageViewModel
         set { _host.Settings.Fishing = _host.Settings.Fishing with { RefillEvery = (int)value }; OnPropertyChanged(); }
     }
 
+    /// <summary>Order matches <see cref="SupaGPO.Core.Fishing.BaitChoice"/>.</summary>
+    public List<string> BaitOptions { get; } = new()
+    {
+        "Auto (Legendary, then Common)", "Legendary Fish Bait", "Rare Fish Bait", "Common Fish Bait",
+    };
+
+    public int BaitIndex
+    {
+        get => (int)_host.Settings.Fishing.Bait;
+        set
+        {
+            var bait = Enum.IsDefined(typeof(SupaGPO.Core.Fishing.BaitChoice), value)
+                ? (SupaGPO.Core.Fishing.BaitChoice)value
+                : SupaGPO.Core.Fishing.BaitChoice.Auto;
+            _host.Settings.Fishing = _host.Settings.Fishing with { Bait = bait };
+            OnPropertyChanged();
+        }
+    }
+
+    public List<string> RefillWhenOptions { get; } = new() { "Common bait left at or below X", "Every N catches" };
+
+    public int RefillWhenIndex
+    {
+        get => (int)_host.Settings.Fishing.RefillWhen;
+        set
+        {
+            var when = value == 1 ? SupaGPO.Core.Fishing.RefillTrigger.EveryCatches : SupaGPO.Core.Fishing.RefillTrigger.CommonAtOrBelow;
+            _host.Settings.Fishing = _host.Settings.Fishing with { RefillWhen = when };
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsRefillByCount));
+            OnPropertyChanged(nameof(IsRefillByCatches));
+        }
+    }
+
+    public string BaitInfoText => _host.BaitInfoText;
+
+    public bool AutoSellFish
+    {
+        get => _host.Settings.Fishing.AutoSellFish;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { AutoSellFish = value }; OnPropertyChanged(); }
+    }
+
+    public int SellEveryCatches
+    {
+        get => _host.Settings.Fishing.SellEveryCatches;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { SellEveryCatches = Math.Max(1, value) }; OnPropertyChanged(); }
+    }
+
+    public bool IsRefillByCount => RefillWhenIndex == 0;
+    public bool IsRefillByCatches => RefillWhenIndex == 1;
+
+    public int RefillThreshold
+    {
+        get => _host.Settings.Fishing.RefillThreshold;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { RefillThreshold = Math.Clamp(value, 0, 299) }; OnPropertyChanged(); }
+    }
+
+    public bool RefillFillToMax
+    {
+        get => _host.Settings.Fishing.RefillFillToMax;
+        set { _host.Settings.Fishing = _host.Settings.Fishing with { RefillFillToMax = value }; OnPropertyChanged(); }
+    }
+
     public bool AutoBuyLegBait
     {
         get => _host.Settings.Fishing.AutoBuyLegBait;
@@ -205,9 +290,16 @@ public class FishingViewModel : ObservableObject, IPageViewModel
         set => Set(ref _toolStatus, value);
     }
 
+    public bool HasSetup => _host.Settings.FishingSetup is not null;
+    public bool CanRemoveSetup => HasSetup && !Running;
+
     public string SetupText => _host.Settings.FishingSetup is { } s
-        ? $"Saved spot: ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}) · cursor {s.CursorU:P0} / {s.CursorV:P0} · {s.CapturedAtUtc.ToLocalTime():g}"
-        : "No fishing spot saved yet.";
+        ? $"Saved spot: ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}) · cursor {s.CursorU:P0} / {s.CursorV:P0} · " +
+          (s.CamLookY is double y && s.CamDistance is double d
+              ? $"camera tilt {Math.Asin(Math.Clamp(y, -1, 1)) * 180 / Math.PI:0}° zoom {d:0.0} studs · "
+              : "camera direction only (save again for tilt/zoom) · ") +
+          $"{s.CapturedAtUtc.ToLocalTime():g}"
+        : "No fishing spot saved: fishing casts where you stand.";
 
     public string RouteText => _host.LoadCraftRoute() is { } r
         ? $"Route: {r.Samples.Count} samples · checkpoints {string.Join(", ", r.Checkpoints.Keys)}"
@@ -240,6 +332,8 @@ public class FishingViewModel : ObservableObject, IPageViewModel
     public void Refresh()
     {
         OnPropertyChanged(nameof(Running));
+        OnPropertyChanged(nameof(CanRemoveSetup));
+        OnPropertyChanged(nameof(BaitInfoText));
         OnPropertyChanged(nameof(ToggleText));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(SessionText));

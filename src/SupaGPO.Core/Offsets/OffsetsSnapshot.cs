@@ -63,6 +63,11 @@ public sealed class OffsetsSnapshot
 
         if (snap._values.TryGetValue("Offsets", out var nested) && nested is string nestedJson)
             snap.MergeNestedJson(nestedJson);
+
+        // Flat dumper format (imtheo, 2026-12): "Offsets.Player.LocalPlayer": 280 → "Player.LocalPlayer".
+        const string flatPrefix = "Offsets.";
+        foreach (var key in snap._values.Keys.Where(k => k.StartsWith(flatPrefix, StringComparison.Ordinal)).ToList())
+            snap._values.TryAdd(key[flatPrefix.Length..], snap._values[key]);
         return snap;
     }
 

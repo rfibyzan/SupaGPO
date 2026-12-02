@@ -183,20 +183,112 @@ public sealed class RobloxInstances(IRobloxMemory memory)
     public bool TryGetCameraLook(long camera, out (float X, float Y, float Z) look)
     {
         look = default;
-        return IsValid(camera) && Off.TryResolve("Camera.Rotation", out long ro) && TryReadLook(camera + ro, out look);
+        return IsValid(camera) && TryReadLook(camera + CameraRotationOffset, out look);
     }
 
     public bool TryGetCameraPosition(long camera, out (float X, float Y, float Z) pos)
     {
         pos = default;
-        return IsValid(camera) && Off.TryResolve("Camera.Position", out long po) && TryReadVec3(camera + po, out pos);
+        return IsValid(camera) && TryReadVec3(camera + CameraPositionOffset, out pos);
     }
+
+    /// <summary>
+    /// Camera CFrame. Recent dumps report Camera.Rotation/Position as 0 (unknown); the rotation sits at
+    /// 192 with the position right after it (verified live 2026-12-02, Roblox version-a6be0dc9d0dd480e).
+    /// </summary>
+    private long CameraRotationOffset => Off.TryResolve("Camera.Rotation", out long o) && o > 0 ? o : 192;
+    private long CameraPositionOffset => Off.TryResolve("Camera.Position", out long o) && o > 0 ? o : CameraRotationOffset + 36;
 
     public string GetGuiText(long gui) =>
         IsValid(gui) && Off.TryResolve("GuiObject.Text", out long to) ? ReadStdString(gui + to) : string.Empty;
 
-    public bool? GetGuiVisible(long gui) =>
-        IsValid(gui) && Off.TryResolve("GuiObject.Visible", out long vo) && memory.TryReadByte(gui + vo, out byte b) ? b != 0 : null;
+    /// <summary>
+    /// GuiObject.Visible as a strict boolean byte (the original treats any other value as invalid).
+    /// Uses the calibrated offset when <see cref="CalibrateGuiVisible"/> found one.
+    /// </summary>
+    public bool? GetGuiVisible(long gui)
+    {
+        if (!IsValid(gui)) return null;
+        long vo = _visibleOffset ?? (Off.TryResolve("GuiObject.Visible", out long o) ? o : -1);
+        if (vo <= 0 || !memory.TryReadByte(gui + vo, out byte b) || b > 1) return null;
+        return b == 1;
+    }
+
+    private long? _visibleOffset;
+
+    /// <summary>
+    /// Least share of sampled GUI objects that must read true at a Visible candidate. Live Visible was
+    /// 85.3% (GPO keeps many closed menus); flags under 60% (e.g. 772 at 37.7%) are not Visible.
+    /// </summary>
+    public const double MinVisibleShare = 0.6;
+
+    /// <summary>The Visible offset in use and where it came from (for logs).</summary>
+    public string VisibleOffsetInfo { get; private set; } = "GuiObject.Visible from offsets file";
+
+    /// <summary>
+    /// Dumps sometimes report a wrong GuiObject.Visible (2026-12-02: 1837 landed inside ImageLabel
+    /// data). Samples GUI objects under <paramref name="root"/> and picks, among the offsets whose
+    /// bytes are all 0/1 and mostly 1 (Visible defaults to true), the one with the most zeros.
+    /// Returns false when nothing qualifies.
+    /// </summary>
+    /// <remarks>
+    /// Verified live 2026-12-02 on 3000 PlayerGui objects: 835 (99.6% true) and 1484 (99.1%) are flags
+    /// that stay true on closed menus; 837 (85.3%) is Visible. It is 0 on the closed Inventory, Trade and
+    /// Daily Rewards menus, and it flips to 1 only on the backGroundSelect of the bait clicked in the
+    /// Fishing Baits list. GPO keeps many closed menus and templates, so Visible has the most zeros.
+    /// </remarks>
+    public bool CalibrateGuiVisible(long root, int maxObjects = 3000)
+    {
+        var sample = new List<long>();
+        var queue = new Queue<long>();
+        queue.Enqueue(root);
+        int visited = 0;
+        while (queue.Count > 0 && sample.Count < maxObjects && visited++ < maxObjects * 4)
+        {
+            long n = queue.Dequeue();
+            if (GetClassName(n) is "Frame" or "TextLabel" or "ImageLabel" or "ImageButton" or "TextButton" or "ScrollingFrame" or "TextBox")
+                sample.Add(n);
+            foreach (long c in GetChildren(n)) queue.Enqueue(c);
+        }
+        if (sample.Count < 50) return false;
+
+        bool AllBool(long off, out int ones)
+        {
+            ones = 0;
+            foreach (long n in sample)
+            {
+                if (!memory.TryReadByte(n + off, out byte b) || b > 1) return false;
+                ones += b;
+            }
+            return true;
+        }
+
+        Off.TryResolve("GuiObject.Visible", out long fileOff);
+        // Ties (equal zero count) go to the candidate closest to GuiObject.Size: Visible sits with the
+        // other GuiObject layout fields.
+        long anchor = Off.TryResolve("GuiObject.Size", out long sizeOff) && sizeOff > 0 ? sizeOff : 712;
+        long best = -1;
+        int bestOnes = 0;
+        for (long off = 0x300; off < 0xA00; off++)
+        {
+            if (!AllBool(off, out int ones) || ones < sample.Count * MinVisibleShare || ones == sample.Count) continue;
+            if (best < 0 || ones < bestOnes || ones == bestOnes && Math.Abs(off - anchor) < Math.Abs(best - anchor))
+            {
+                best = off;
+                bestOnes = ones;
+            }
+        }
+        if (best < 0)
+        {
+            if (fileOff <= 0 || !AllBool(fileOff, out _)) return false;
+            _visibleOffset = fileOff;
+            VisibleOffsetInfo = $"GuiObject.Visible {fileOff} (offsets file; no calibration candidate)";
+            return true;
+        }
+        _visibleOffset = best;
+        VisibleOffsetInfo = $"GuiObject.Visible {best} (calibrated; offsets file says {fileOff}, {bestOnes}/{sample.Count} visible)";
+        return true;
+    }
 
     /// <summary>
     /// GUI rectangle in Roblox GUI space (AbsolutePosition/AbsoluteSize, Vector2 floats).
@@ -225,11 +317,7 @@ public sealed class RobloxInstances(IRobloxMemory memory)
         {
             string cls = GetClassName(cur);
             if (cls is "PlayerGui" or "CoreGui" or "StarterGui") return true;
-            if (cls is "ScreenGui")
-            {
-                if (!Off.TryResolve("GuiObject.ScreenGui_Enabled", out long eo)) return true;
-                return memory.TryReadByte(cur + eo, out byte en) ? en != 0 : null;
-            }
+            if (cls is "ScreenGui") return GetScreenGuiEnabled(cur) ?? true;
             if (cls is not "Folder" and not "UIListLayout" and not "UIGridLayout")
             {
                 bool? v = GetGuiVisible(cur);
@@ -239,6 +327,44 @@ public sealed class RobloxInstances(IRobloxMemory memory)
             cur = GetParent(cur);
         }
         return null;
+    }
+
+    /// <summary>
+    /// UIGradient.Color keypoints (time, r, g, b). Not in the offsets dump; layout found live 2026-12-02:
+    /// keypoint array pointer at +0xF0, count (int) at +0xF8, 20 bytes per keypoint {time, r, g, b, envelope}.
+    /// </summary>
+    public bool TryGetGradientColors(long gradient, out List<(float T, float R, float G, float B)> colors)
+    {
+        colors = new();
+        if (!IsValid(gradient) || !memory.TryReadPointer(gradient + 0xF0, out long p) || !memory.TryReadInt32(gradient + 0xF8, out int n)
+            || n is < 1 or > 32 || !memory.TryReadBytes(p, n * 20, out var b)) return false;
+        for (int i = 0; i < n; i++)
+        {
+            float t = BitConverter.ToSingle(b, i * 20), r = BitConverter.ToSingle(b, i * 20 + 4),
+                g = BitConverter.ToSingle(b, i * 20 + 8), bl = BitConverter.ToSingle(b, i * 20 + 12);
+            if (t is < 0 or > 1 || r is < 0 or > 1 || g is < 0 or > 1 || bl is < 0 or > 1) { colors.Clear(); return false; }
+            colors.Add((t, r, g, bl));
+        }
+        return true;
+    }
+
+    /// <summary>ScreenGui.Enabled; null when the offset is unknown (some dumps report 0).</summary>
+    public bool? GetScreenGuiEnabled(long screenGui) =>
+        IsValid(screenGui) && Off.TryResolve("GuiObject.ScreenGui_Enabled", out long o) && o > 0
+            && memory.TryReadByte(screenGui + o, out byte b) ? b != 0 : null;
+
+    /// <summary>A UDim2 as Roblox stores it: X {Scale float, Offset int}, Y {Scale float, Offset int}.</summary>
+    public readonly record struct UDim2(float XScale, int XOffset, float YScale, int YOffset);
+
+    /// <summary>Reads a UDim2 property such as GuiObject.Position or GuiObject.Size.</summary>
+    public bool TryGetUDim2(long gui, string offsetKey, out UDim2 value)
+    {
+        value = default;
+        if (!IsValid(gui) || !Off.TryResolve(offsetKey, out long o) || o <= 0
+            || !memory.TryReadBytes(gui + o, 16, out var b)) return false;
+        value = new UDim2(BitConverter.ToSingle(b, 0), BitConverter.ToInt32(b, 4),
+            BitConverter.ToSingle(b, 8), BitConverter.ToInt32(b, 12));
+        return true;
     }
 
     public string GetPromptActionText(long prompt) =>

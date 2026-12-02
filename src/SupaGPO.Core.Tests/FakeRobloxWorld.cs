@@ -14,7 +14,8 @@ public sealed class FakeRobloxWorld : IRobloxMemory
     public const long NameContainer = 104, ChildrenStart = 112, ChildrenEnd = 8, Parent = 96,
         ClassDescriptor = 24, ClassName = 8, StringLength = 16,
         LocalPlayerOff = 280, ModelInstance = 672, Primitive = 376, PrimPosition = 212, PrimRotation = 176,
-        CamRotation = 192, CamPosition = 228, GuiText = 3592, GuiVisible = 1397, PromptAction = 152;
+        CamRotation = 192, CamPosition = 228, GuiText = 3592, GuiVisible = 1397, PromptAction = 152,
+        GuiPosition = 680, GuiSize = 712, AbsPosition = 244, PromptObject = 184, PromptRange = 272;
 
     private readonly Dictionary<long, byte> _mem = new();
     private long _next = 0x1000_0000;
@@ -26,8 +27,9 @@ public sealed class FakeRobloxWorld : IRobloxMemory
          "Player":{"LocalPlayer":{{LocalPlayerOff}},"ModelInstance":{{ModelInstance}} },
          "BasePart":{"Primitive":{{Primitive}} },"Primitive":{"Position":{{PrimPosition}},"Rotation":{{PrimRotation}} },
          "Camera":{"Rotation":{{CamRotation}},"Position":{{CamPosition}} },
-         "GuiObject":{"Text":{{GuiText}},"Visible":{{GuiVisible}} },
-         "ProximityPrompt":{"ActionText":{{PromptAction}} } }
+         "GuiObject":{"Text":{{GuiText}},"Visible":{{GuiVisible}},"Position":{{GuiPosition}},"Size":{{GuiSize}} },
+         "GuiBase2D":{"AbsolutePosition":{{AbsPosition}} },
+         "ProximityPrompt":{"ActionText":{{PromptAction}},"ObjectText":{{PromptObject}},"MaxActivationDistance":{{PromptRange}} } }
         """);
 
     public long Alloc(int size)

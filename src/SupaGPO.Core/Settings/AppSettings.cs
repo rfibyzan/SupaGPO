@@ -1,16 +1,16 @@
 namespace SupaGPO.Core.Settings;
 
 /// <summary>
-/// Fishing automation GPO (rekonstruksi Grand Piece.exe): cast = klik singkat (CastClickMs),
-/// tunggu bite hingga BiteTimeoutSec, jeda AfterCatchMs setelah minigame selesai.
+/// Fishing automation GPO (rekonstruksi Grand Piece.exe): cast = tahan klik CastClickMs (asli 350 ms),
+/// tunggu bite hingga BiteTimeoutSec (asli 17 s), jeda AfterCatchMs setelah minigame selesai.
 /// AutoRefillBait/RefillAmount = isi ulang Common bait; AutoBuyLegBait = sub-tab Trading Hub (segera).
 /// AutoWalkToBait = jalan ke penjual bait jika prompt tidak terjangkau; WalkTimeoutSec = batas aman.
 /// </summary>
 public sealed record FishingSettings(
     bool Enabled = false,
     int RodSlot = 1,
-    int CastClickMs = 50,
-    int BiteTimeoutSec = 60,
+    int CastClickMs = 350,
+    int BiteTimeoutSec = 17,
     bool AutoRefillBait = true,
     int RefillAmount = 5,
     int RefillEvery = 10,
@@ -25,21 +25,41 @@ public sealed record FishingSettings(
     int CraftClicks = 1,
     double? BaitVendorX = null,
     double? BaitVendorZ = null,
-    int GuiInsetY = 58);
+    int GuiInsetY = 0,
+    SupaGPO.Core.Fishing.RefillTrigger RefillWhen = SupaGPO.Core.Fishing.RefillTrigger.CommonAtOrBelow,
+    int RefillThreshold = 9,
+    bool RefillFillToMax = true,
+    bool AutoSellFish = false,
+    int SellEveryCatches = 25,
+    SupaGPO.Core.Fishing.BaitChoice Bait = SupaGPO.Core.Fishing.BaitChoice.Auto,
+    bool RestoreCamera = true);
 
 /// <summary>
 /// Saved fishing spot (original: SavedFishingSetup, CaptureFishingCamera, CaptureFishingCursor):
 /// character position and facing, camera look, and the cast cursor as a fraction of the client area.
+/// CamLookX/Z = horizontal camera direction; CamLookY = Y of the unit LookVector (tilt) and CamDistance =
+/// camera to HumanoidRootPart (zoom). Both are null on spots saved before they were recorded.
 /// </summary>
 public sealed record FishingSetup(
     double X, double Y, double Z,
     double CharLookX, double CharLookZ,
     double CamLookX, double CamLookZ,
     double CursorU, double CursorV,
-    DateTime CapturedAtUtc);
+    DateTime CapturedAtUtc,
+    double? CamLookY = null,
+    double? CamDistance = null)
+{
+    /// <summary>The saved camera as an alignment target.</summary>
+    public SupaGPO.Core.Fishing.CameraTarget CameraTarget() =>
+        new(Math.Atan2(CamLookX, CamLookZ), CamLookY is double y ? Math.Asin(Math.Clamp(y, -1, 1)) : null, CamDistance);
+}
 
-/// <summary>Loot automation: AutoOpenChests + AutoStoreChestFruits (from Grand Piece.exe strings).</summary>
-public sealed record LootSettings(bool Enabled = false, bool AutoOpenChests = true, bool AutoStoreFruits = true);
+/// <summary>
+/// Loot automation: AutoOpenChests + AutoStoreChestFruits (from Grand Piece.exe strings).
+/// FruitSpawnNotifier posts named fruit spawn notices to the webhook while the app is open.
+/// </summary>
+public sealed record LootSettings(bool Enabled = false, bool AutoOpenChests = true, bool AutoStoreFruits = true,
+    bool FruitSpawnNotifier = false);
 
 /// <summary>General: macro hotkey (Start/Stop, default F3 seperti Grand Piece.exe), overlay visibility.</summary>
 public sealed record GeneralSettings(string MacroHotkey = "F3", bool ShowOverlay = true);

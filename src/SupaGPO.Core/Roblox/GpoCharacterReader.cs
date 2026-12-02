@@ -37,6 +37,22 @@ public sealed class GpoCharacterReader
     /// <summary>Normalized horizontal camera LookVector (X, Z). Null when unavailable.</summary>
     public (double X, double Z)? CameraLook { get; private set; }
 
+    /// <summary>Camera LookVector including tilt (unit X, Y, Z). Null when unavailable.</summary>
+    public (double X, double Y, double Z)? CameraLook3 { get; private set; }
+
+    /// <summary>Camera world position. Null when unavailable.</summary>
+    public (double X, double Y, double Z)? CameraPosition { get; private set; }
+
+    /// <summary>
+    /// The camera as yaw/pitch plus its distance to the HumanoidRootPart (the zoom). Null when the
+    /// camera or the character cannot be read.
+    /// </summary>
+    public SupaGPO.Core.Fishing.CameraPose? CameraPose =>
+        CameraLook3 is { } l && CameraPosition is { } c && Position is { } p
+            ? SupaGPO.Core.Fishing.CameraPose.FromLook(l.X, l.Y, l.Z,
+                Math.Sqrt((c.X - p.X) * (c.X - p.X) + (c.Y - p.Y) * (c.Y - p.Y) + (c.Z - p.Z) * (c.Z - p.Z)))
+            : null;
+
     /// <summary>Normalized horizontal character LookVector (X, Z). Null when unavailable.</summary>
     public (double X, double Z)? CharacterLook { get; private set; }
 
@@ -60,6 +76,12 @@ public sealed class GpoCharacterReader
                 _players = dm != 0 ? _inst.FindChildOfClass(dm, "Players") : 0;
                 _localPlayer = _players != 0 && _inst.Memory.Offsets.TryResolve("Player.LocalPlayer", out long lpOff)
                     && _inst.Memory.TryReadPointer(_players + lpOff, out long lp) && RobloxInstances.IsValid(lp) ? lp : 0;
+                if (_localPlayer != 0)
+                {
+                    long playerGui = _inst.FindChild(_localPlayer, "PlayerGui");
+                    bool ok = playerGui != 0 && _inst.CalibrateGuiVisible(playerGui);
+                    AppLog.Line(ok ? $"[GUI] {_inst.VisibleOffsetInfo}" : "[GUI] could not verify GuiObject.Visible");
+                }
             }
 
             // Character pointer changes on respawn: re-read every tick (one pointer read).
@@ -73,7 +95,11 @@ public sealed class GpoCharacterReader
             CharacterLook = _hrp != 0 && _inst.TryGetPartLook(_hrp, out var hl) ? Flatten(hl) : null;
 
             long cam = _camera();
-            CameraLook = cam != 0 && _inst.TryGetCameraLook(cam, out var cl) ? Flatten(cl) : null;
+            (float X, float Y, float Z) cl = default;
+            bool hasLook = cam != 0 && _inst.TryGetCameraLook(cam, out cl);
+            CameraLook = hasLook ? Flatten(cl) : null;
+            CameraLook3 = hasLook ? Normalize(cl) : null;
+            CameraPosition = cam != 0 && _inst.TryGetCameraPosition(cam, out var cp) ? (cp.X, cp.Y, cp.Z) : null;
 
             Report(_localPlayer == 0 ? "no LocalPlayer" : _character == 0 ? "no character" : Position is null ? "no HumanoidRootPart" : "ok");
         }
@@ -82,6 +108,12 @@ public sealed class GpoCharacterReader
             AppLog.Error("Character reader", ex);
             Reset();
         }
+    }
+
+    private static (double X, double Y, double Z)? Normalize((float X, float Y, float Z) v)
+    {
+        double len = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+        return len > 1e-6 && double.IsFinite(len) ? (v.X / len, v.Y / len, v.Z / len) : null;
     }
 
     private static (double X, double Z)? Flatten((float X, float Y, float Z) v)
@@ -95,6 +127,8 @@ public sealed class GpoCharacterReader
         _players = _localPlayer = _character = _hrp = 0;
         Position = null;
         CameraLook = null;
+        CameraLook3 = null;
+        CameraPosition = null;
         CharacterLook = null;
     }
 

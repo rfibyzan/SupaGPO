@@ -5,66 +5,67 @@ using SupaGPO.Core.Visual;
 
 namespace SupaGPO.Core.Fishing;
 
-/// <summary>Locates the crafting menu's "Craft Selected" button on screen; null while the menu is closed.</summary>
-public interface ICraftMenu
-{
-    PixelRect? FindCraftButton();
-}
-
 public enum CraftState
 {
-    Idle, PutAwayRod, WalkToCraft, Interact, WaitMenu, ClickDown, ClickUp, AfterClick,
-    WalkBack, Restore, EquipRod, Done, Failed
+    Idle, PutAwayRod, WalkToCraft, Interact, Chat, WaitMenu, SelectBait, OpenSlot, PickFish, Craft, Confirm, AfterCraft,
+    CloseMenu, WalkBack, Restore, EquipRod, Done, Failed
 }
 
 /// <summary>
-/// Auto Craft trip, following the original's status sequence ("Crafts Legendary bait at Sen, returns to
-/// your fishing spot, and resumes fishing"): put rod away → walk the recorded route to crafting →
-/// E at Sen → wait for crafting menu → click "Craft Selected" → walk back → restore the saved cast
-/// cursor (camera was never turned) → re-equip rod. Death/respawn mid-trip aborts
-/// ("Crafting interrupted by death or respawn").
-/// Not yet reproduced: reading/scrolling the legendary fish list and verifying that the fish count
-/// decreased — those GUI names still need live confirmation (see GuiTreeDumper).
+/// Auto Craft trip to Blacksmith Sen ("Crafts Legendary bait at Sen, returns to your fishing spot, and resumes
+/// fishing"). Walking follows the original: put the rod away, walk the recorded route to the "crafting" checkpoint
+/// with a fixed camera, and back. At Sen (GPO UI verified live 2026-12-02): T at the "Blacksmith Sen · Interact"
+/// prompt → Yes ("If you have Blueprints…") → close the "Take a look!" bar with "..." → Legendary Fish Bait →
+/// + slot → pick a Legendary fish → CRAFT (Accept a confirmation if one shows) → repeat while Legendary fish
+/// remain and the Legendary bait is under 300 → Close. Death/respawn aborts ("Crafting interrupted by death or
+/// respawn"). Fish with x1 are crafted first: with more than one the game shows an amount slider that is not
+/// handled yet.
 /// </summary>
 public sealed class LegendaryCraftRunner
 {
-    private const long RodDelayMs = 600, InteractDelayMs = 400, MenuTimeoutMs = 6000, ClickHoldMs = 60, AfterClickMs = 900;
+    private const long RodDelayMs = 600, StepMs = 600, MenuTimeoutMs = 8000, ConfirmWaitMs = 2500, AfterCraftMs = 1500;
+    private const int MaxTries = 4, MaxBarClicks = 6, BaitCap = 300;
 
     private readonly IInput _input;
     private readonly RouteWalker _walker;
     private readonly Func<Vector3?> _position;
     private readonly Func<long> _characterId;
     private readonly Func<PixelRect?> _clientRect;
-    private readonly ICraftMenu _menu;
+    private readonly ISenCraftGui _gui;
+    private readonly GuiClicker _clicker;
 
     private RecordedFishingRoute? _route;
     private FishingSetup? _setup;
     private FishingSettings _settings = new();
-    private long _since, _character;
-    private int _clicks, _interactTries;
+    private long _since, _character, _nextAt;
+    private int _tries, _barClicks, _baitRoom, _interactTries;
+    private string? _craftingFish;
 
     public CraftState State { get; private set; } = CraftState.Idle;
     public string? FailureReason { get; private set; }
     public bool Finished => State is CraftState.Done or CraftState.Failed;
+    public int Crafted { get; private set; }
+    /// <summary>The trip found no Legendary fish to craft (the macro backs off before the next trip).</summary>
+    public bool NothingToCraft { get; private set; }
 
     public LegendaryCraftRunner(IInput input, RouteWalker walker, Func<Vector3?> position, Func<long> characterId,
-        Func<PixelRect?> clientRect, ICraftMenu menu)
+        Func<PixelRect?> clientRect, ISenCraftGui gui, GuiClicker clicker)
     {
         _input = input;
         _walker = walker;
         _position = position;
         _characterId = characterId;
         _clientRect = clientRect;
-        _menu = menu;
+        _gui = gui;
+        _clicker = clicker;
     }
 
-    /// <summary>Null when the trip can start, otherwise the reason it cannot.</summary>
+    /// <summary>Null when the trip can start, otherwise the reason (wording follows the original macro).</summary>
     public static string? Validate(RecordedFishingRoute? route, FishingSetup? setup, Vector3? position)
     {
         if (route is null) return "Crafting route is empty";
         if (!route.Checkpoints.ContainsKey("crafting") || !route.Checkpoints.ContainsKey("fishing")) return "Invalid crafting checkpoint";
         if (setup is null) return "Fishing camera not saved";
-        if (route.ValidateFishingSpot(new Vector3((float)setup.X, (float)setup.Y, (float)setup.Z)) is { } spot) return spot;
         if (position is null) return "Cannot read character position";
         return route.ValidateStart(position.Value);
     }
@@ -77,9 +78,12 @@ public sealed class LegendaryCraftRunner
         _setup = setup;
         _settings = settings;
         _character = _characterId();
-        _clicks = 0;
+        Crafted = 0;
+        NothingToCraft = false;
         _interactTries = 0;
-        _input.TapKey(RodKey(settings));
+        // The bait count is only readable while the rod is held, so take it before putting the rod away.
+        _baitRoom = BaitCap - (_gui.LegendaryBaitCount() ?? 0);
+        _input.TapKey(RodKey(settings)); // put the rod away before walking
         Enter(CraftState.PutAwayRod, now);
         return true;
     }
@@ -88,60 +92,170 @@ public sealed class LegendaryCraftRunner
     {
         if (Finished || State == CraftState.Idle) return (100, StatusText());
         if (_characterId() != _character) return Fail("Crafting interrupted by death or respawn");
+        if (now < _nextAt) return (Math.Max(10, (int)(_nextAt - now)), StatusText());
+        PixelRect client = _clientRect() ?? new PixelRect(0, 0, 0, 0);
 
         switch (State)
         {
             case CraftState.PutAwayRod:
-                if (now - _since < RodDelayMs) return (50, "Auto Craft: putting rod away");
+                if (now - _since < RodDelayMs) return (50, "Auto Craft · putting the rod away");
                 _walker.Start(_route!.PathToCheckpoint(_position()!.Value, "crafting")!, now);
                 Enter(CraftState.WalkToCraft, now);
-                return (20, "Auto Craft: walking to crafting");
+                return (20, "Auto Craft · walking to Blacksmith Sen");
 
             case CraftState.WalkToCraft:
                 switch (_walker.Step(now))
                 {
                     case RouteWalkStatus.Walking:
-                        return (30, $"Auto Craft: to crafting ({_walker.WaypointIndex + 1}/{_walker.WaypointCount})");
+                        if (_gui.SenPromptVisible(out _)) { _walker.Cancel(); Enter(CraftState.Interact, now); return (300, "Auto Craft · at Blacksmith Sen"); }
+                        return (30, $"Auto Craft · to Blacksmith Sen ({_walker.WaypointIndex + 1}/{_walker.WaypointCount})");
                     case RouteWalkStatus.Arrived:
                         Enter(CraftState.Interact, now);
-                        return ((int)InteractDelayMs, "Auto Craft: crafting location reached");
+                        return (300, "Auto Craft · at Blacksmith Sen");
                     default:
-                        return Fail(WalkFailure("to crafting"));
+                        return Fail(WalkFailure("to Blacksmith Sen"));
                 }
 
             case CraftState.Interact:
-                _input.TapKey(0x45); // E at Blacksmith Sen
+                if (_gui.Menu() is not null) { Enter(CraftState.WaitMenu, now); return (50, "Auto Craft · menu open"); }
+                if (!_gui.SenPromptVisible(out ushort key))
+                {
+                    if (now - _since > 3000) return Fail("Auto Craft · the Blacksmith Sen prompt did not show");
+                    return (100, "Auto Craft · waiting for the Blacksmith Sen prompt");
+                }
+                _input.TapKey(key);
                 _interactTries++;
-                Enter(CraftState.WaitMenu, now);
-                return (200, "Auto Craft: waiting for crafting menu");
+                Enter(CraftState.Chat, now);
+                _nextAt = now + StepMs;
+                return (100, "Auto Craft · talking to Blacksmith Sen");
 
-            case CraftState.WaitMenu:
-                if (_menu.FindCraftButton() is not null) { Enter(CraftState.ClickDown, now); return (100, "Auto Craft: crafting menu open"); }
-                if (now - _since < MenuTimeoutMs) return (100, "Auto Craft: waiting for crafting menu");
-                if (_interactTries < 2) { Enter(CraftState.Interact, now); return (100, "Auto Craft: retrying interact"); }
-                return Fail("Auto Craft: waiting for crafting menu timed out");
-
-            case CraftState.ClickDown:
+            case CraftState.Chat:
             {
-                if (_menu.FindCraftButton() is not PixelRect b) return Fail("Auto Craft: Craft Selected button disappeared");
-                _input.MoveCursor(b.X + b.W / 2, b.Y + b.H / 2);
-                _input.LeftDown();
-                Enter(CraftState.ClickUp, now);
-                return ((int)ClickHoldMs, "Auto Craft: Craft Selected");
+                if (_gui.Menu() is not null) { Enter(CraftState.WaitMenu, now); return (50, "Auto Craft · menu open"); }
+                var c = _gui.Chat();
+                if (c?.Go is GuiRect yes && c.Text.Contains("Blueprints", StringComparison.OrdinalIgnoreCase))
+                {
+                    _clicker.Click(client, yes);
+                    Enter(CraftState.WaitMenu, now);
+                    _nextAt = now + 800;
+                    return (100, "Auto Craft · Yes");
+                }
+                if (now - _since > MenuTimeoutMs)
+                {
+                    if (_interactTries < 2) { Enter(CraftState.Interact, now); return (100, "Auto Craft · retrying interact"); }
+                    return Fail("Auto Craft · Blacksmith Sen did not answer");
+                }
+                return (100, "Auto Craft · waiting for Blacksmith Sen");
             }
 
-            case CraftState.ClickUp:
-                _input.LeftUp();
-                _clicks++;
-                Enter(CraftState.AfterClick, now);
-                return ((int)AfterClickMs, "Auto Craft: verifying craft completed");
-
-            case CraftState.AfterClick:
-                if (now - _since < AfterClickMs) return (50, "Auto Craft: verifying craft completed");
-                if (_clicks < Math.Max(1, _settings.CraftClicks) && _menu.FindCraftButton() is not null)
+            case CraftState.WaitMenu:
+                if (_gui.Menu() is null)
                 {
-                    Enter(CraftState.ClickDown, now);
-                    return (50, "Auto Craft: Craft Selected");
+                    if (now - _since > MenuTimeoutMs) return Fail("Auto Craft · waiting for crafting menu timed out");
+                    return (100, "Auto Craft · waiting for the crafting menu");
+                }
+                if (CloseDialogueBar(now, client)) return (100, "Auto Craft · closing the dialogue bar");
+                Enter(CraftState.SelectBait, now);
+                return (50, "Auto Craft · crafting menu open");
+
+            case CraftState.SelectBait:
+            {
+                if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                if (CloseDialogueBar(now, client)) return (100, "Auto Craft · closing the dialogue bar");
+                if (m.LegendarySelected) { Enter(CraftState.OpenSlot, now); return (50, "Auto Craft · Legendary Fish Bait selected"); }
+                if (++_tries > MaxTries || m.LegendaryBait is not GuiRect entry) return Fail("Auto Craft · could not select Legendary Fish Bait");
+                if (m.BlueprintList is GuiRect list && !list.Contains(entry.CenterX, entry.CenterY))
+                {
+                    _clicker.Scroll(client, list, entry.CenterY > list.CenterY ? -120 : 120);
+                    _nextAt = now + 300;
+                    return (100, "Auto Craft · scrolling to Legendary Fish Bait");
+                }
+                _clicker.Click(client, entry);
+                _nextAt = now + StepMs;
+                return (100, "Auto Craft · selecting Legendary Fish Bait");
+            }
+
+            case CraftState.OpenSlot:
+            {
+                if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                if (_baitRoom <= 0) { Enter(CraftState.CloseMenu, now); return (50, "Auto Craft · Legendary bait is full (300)"); }
+                if (m.SlotFilled) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
+                if (m.Fish.Count > 0) { Enter(CraftState.PickFish, now); return (50, "Auto Craft · choosing a Legendary fish"); }
+                if (++_tries > MaxTries || m.Slot is not GuiRect slot)
+                {
+                    // The + slot opens no list: no Legendary fish left.
+                    NothingToCraft = Crafted == 0;
+                    Enter(CraftState.CloseMenu, now);
+                    return (50, Crafted == 0 ? "Auto Craft · no Legendary fish to craft" : $"Auto Craft · crafted {Crafted}");
+                }
+                _clicker.Click(client, slot);
+                _nextAt = now + StepMs;
+                return (100, "Auto Craft · opening the fish slot (+)");
+            }
+
+            case CraftState.PickFish:
+            {
+                if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                if (m.SlotFilled) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
+                // x1 first: crafting a stack of more than one opens an amount slider (not handled yet).
+                var fish = m.Fish.Where(f => f.Count > 0 && f.Button is not null).OrderBy(f => f.Count == 1 ? 0 : 1).FirstOrDefault();
+                if (fish is null)
+                {
+                    NothingToCraft = Crafted == 0;
+                    Enter(CraftState.CloseMenu, now);
+                    return (50, Crafted == 0 ? "Auto Craft · no Legendary fish to craft" : $"Auto Craft · crafted {Crafted}");
+                }
+                if (++_tries > MaxTries) return Fail($"Auto Craft · could not put {fish.Name} in the slot");
+                _craftingFish = fish.Name;
+                _clicker.Click(client, fish.Button!.Value);
+                _nextAt = now + StepMs;
+                return (100, $"Auto Craft · choosing {fish.Name}");
+            }
+
+            case CraftState.Craft:
+            {
+                if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                if (!m.SlotFilled) { Enter(CraftState.OpenSlot, now); return (50, "Auto Craft · slot empty"); }
+                if (m.Craft is not GuiRect craft) return Fail("Auto Craft · CRAFT button not found");
+                _clicker.Click(client, craft);
+                Enter(CraftState.Confirm, now);
+                _nextAt = now + 400;
+                return (100, $"Auto Craft · CRAFT ({_craftingFish})");
+            }
+
+            case CraftState.Confirm:
+            {
+                if (_gui.Confirmation() is { Accept: GuiRect accept }) _clicker.Click(client, accept);
+                else if (now - _since < ConfirmWaitMs && _gui.Menu() is { SlotFilled: true }) return (100, "Auto Craft · waiting for the craft");
+                Enter(CraftState.AfterCraft, now);
+                _nextAt = now + AfterCraftMs;
+                return (100, "Auto Craft · crafting");
+            }
+
+            case CraftState.AfterCraft:
+            {
+                if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                if (m.SlotFilled)
+                {
+                    // Still filled after the craft: an amount slider or a failed craft. Stop safely.
+                    Enter(CraftState.CloseMenu, now);
+                    return (50, "Auto Craft · craft did not complete (amount slider?) · closing");
+                }
+                Crafted++;
+                _baitRoom--;
+                Enter(CraftState.OpenSlot, now);
+                return (50, $"Auto Craft · crafted {Crafted} Legendary bait");
+            }
+
+            case CraftState.CloseMenu:
+            {
+                if (_gui.Confirmation() is { Decline: GuiRect no }) { _clicker.Click(client, no); _nextAt = now + 500; return (100, "Auto Craft · closing"); }
+                if (_gui.Menu() is { Close: GuiRect x }) { _clicker.Click(client, x); _nextAt = now + StepMs; return (100, "Auto Craft · closing the menu"); }
+                if (_gui.Chat() is { } c && now - _since < 6000)
+                {
+                    if ((c.EndChat ?? c.Stop) is GuiRect end) _clicker.Click(client, end);
+                    _nextAt = now + StepMs;
+                    return (100, "Auto Craft · closing the dialogue");
                 }
                 var back = new List<Vector3>(_route!.PathToCheckpoint(_position() ?? default, "fishing")!)
                 {
@@ -149,47 +263,57 @@ public sealed class LegendaryCraftRunner
                 };
                 _walker.Start(back, now);
                 Enter(CraftState.WalkBack, now);
-                return (20, "Auto Craft: returning to saved fishing spot");
+                return (20, "Auto Craft · returning to saved fishing spot");
+            }
 
             case CraftState.WalkBack:
                 switch (_walker.Step(now))
                 {
                     case RouteWalkStatus.Walking:
-                        return (30, $"Auto Craft: returning to saved fishing spot ({_walker.WaypointIndex + 1}/{_walker.WaypointCount})");
+                        return (30, $"Auto Craft · returning to saved fishing spot ({_walker.WaypointIndex + 1}/{_walker.WaypointCount})");
                     case RouteWalkStatus.Arrived:
                         Enter(CraftState.Restore, now);
-                        return (100, "Auto Craft: back at fishing spot");
+                        return (100, "Auto Craft · back at fishing spot");
                     default:
                         return Fail(WalkFailure("back to fishing spot"));
                 }
 
             case CraftState.Restore:
-                if (_clientRect() is PixelRect c)
-                    _input.MoveCursor(c.X + (int)Math.Round(_setup!.CursorU * c.W), c.Y + (int)Math.Round(_setup.CursorV * c.H));
+                if (_clientRect() is PixelRect c2)
+                    _input.MoveCursor(c2.X + (int)Math.Round(_setup!.CursorU * c2.W), c2.Y + (int)Math.Round(_setup.CursorV * c2.H));
                 _input.TapKey(RodKey(_settings));
                 Enter(CraftState.EquipRod, now);
-                return ((int)RodDelayMs, "Auto Craft: restoring fishing camera");
+                return ((int)RodDelayMs, "Auto Craft · restoring fishing camera");
 
             case CraftState.EquipRod:
-                if (now - _since < RodDelayMs) return (50, "Auto Craft: re-equipping fishing rod");
+                if (now - _since < RodDelayMs) return (50, "Auto Craft · re-equipping fishing rod");
                 Enter(CraftState.Done, now);
-                return (100, "Auto Craft complete; resuming fishing");
+                return (100, Crafted > 0 ? $"Auto Craft complete · {Crafted} Legendary bait crafted" : "Auto Craft complete · resuming fishing");
         }
         return (100, StatusText());
+    }
+
+    private bool CloseDialogueBar(long now, PixelRect client)
+    {
+        if (_barClicks >= MaxBarClicks || _gui.Chat() is not { EndChat: GuiRect dots }) return false;
+        _clicker.Click(client, dots);
+        _barClicks++;
+        _nextAt = now + StepMs;
+        return true;
     }
 
     public void Cancel()
     {
         _walker.Cancel();
-        if (State is CraftState.ClickUp) _input.LeftUp();
+        _input.LeftUp();
         State = CraftState.Idle;
     }
 
     private string WalkFailure(string leg) => _walker.Status switch
     {
-        RouteWalkStatus.Stuck => $"Auto Craft: stuck walking {leg}; stopped (no camera turning or jumping)",
-        RouteWalkStatus.NoPosition => $"Auto Craft: lost character position walking {leg}",
-        _ => $"Auto Craft: walking {leg} failed",
+        RouteWalkStatus.Stuck => $"Auto Craft · stuck walking {leg}; stopped (no camera turning or jumping)",
+        RouteWalkStatus.NoPosition => $"Auto Craft · lost character position walking {leg}",
+        _ => $"Auto Craft · walking {leg} failed",
     };
 
     private (int, string) Fail(string reason)
@@ -201,14 +325,19 @@ public sealed class LegendaryCraftRunner
         return (100, reason);
     }
 
-    private void Enter(CraftState s, long now) { State = s; _since = now; }
+    private void Enter(CraftState s, long now)
+    {
+        if (s != State) { _tries = 0; if (s == CraftState.WaitMenu) _barClicks = 0; }
+        State = s;
+        _since = now;
+    }
 
     private static ushort RodKey(FishingSettings s) => (ushort)(0x30 + Math.Clamp(s.RodSlot, 1, 9));
 
     private string StatusText() => State switch
     {
         CraftState.Done => "Auto Craft complete",
-        CraftState.Failed => FailureReason ?? "Auto Craft stopped",
-        _ => "Auto Craft",
+        CraftState.Failed => FailureReason ?? "Auto Craft failed",
+        _ => $"Auto Craft · {State}",
     };
 }

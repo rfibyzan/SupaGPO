@@ -265,3 +265,34 @@ Belum terverifikasi live / belum dibuat: posisi klik GUI (inset top bar default 
 diinferensikan = AbsolutePosition+8 karena dump melaporkan 0), daftar legendary fish (baca/scroll/verifikasi
 jumlah berkurang), pembacaan jumlah bait dari GUI, Trading Hub (tidak ada data rute di payload asli),
 nilai default tuning reel (dekompilasi Ghidra masih berjalan).
+
+## Fase 2 (2026-12-02) — chest & fruit
+
+Sumber: string UTF-16/UTF-8 payload `9940A598876FF4F89D3E\GpoTrickOrTreat.Native.exe` (scan langsung, offset file).
+
+**Fruit spawn notifier (diimplementasikan, `Core/Fruit/FruitSpawnNotifier.cs`).**
+Regex asli: spawned `\b(?:has\s+(?:just\s+)?spawned|spawned\s+(?:at|on|in|near))\b` (0x1B88D97),
+negatif `\b(?:not|never|will|despawned)\b` (0x1B88DDE, "False fruit spawn"). Contoh teks game:
+`<b>Mera</b> has spawned at Town`, `Mera has despawned`, `Mera will spawn soon`. UI asli:
+"Uses your Discord webhook while this app is open. Requires a game notification naming the fruit".
+Status: "Spawn duplicate", "Later spawn suppressed", "Spawn startup replay". Kelas: `FruitSpawnTracker`,
+`FruitSpawnNotifier`; reader `ReadSpawnNotices`. Sumber teks di SupaGPO: TextLabel/TextButton yang tampil
+di bawah PlayerGui (belum diverifikasi live bahwa notifikasi GPO ada di PlayerGui, bukan chat/CoreGui).
+
+**Chest opening + simpan fruit (belum diimplementasikan; perlu GUI dump inventory).**
+Reader asli: `ChestStatus`, `LastChestRemoved`, `ChestScreenOpen`, `ChestControl`, `ChestSelection`,
+`SelectedChestEquip`, `ChestAccept`, `ChestResult`, `ReadFishingFruits`, `ReadFruitStoreButton`,
+`FishingRodInSlot`. Kelas: `ChestActivation`, `ChestBatchPolicy`, `ChestFruitStore`, `ChestFarmResume`,
+`FruitChestReader`, `FishingFruitStore`. Nama GUI yang dibandingkan: `Rare Fruit Chest`, `TextLabel`,
+`Container`, `ButtonText`. Alur dari pesan status:
+1. "Opening chests — starting in 3 seconds"; simpan rod.
+2. "Selecting Inventory tab" → "Searching Rare Fruit Chest" (kotak search; "search input failed").
+3. Pilih chest → tombol Equip ("Waiting for selected Rare Fruit Chest / Equip button",
+   "button still says Equip; chest absent from hotbar", "Equip failed after 3 attempts").
+4. "Selecting chest hotbar slot" → klik aktivasi (maks 8 percobaan) → konfirmasi Accept
+   ("Accept sent once — waiting for chest count to decrease"; jangan kirim Accept dua kali).
+5. Ulangi sampai "no chests remaining"; tutup menu/inventory ("Could not close chest menu").
+6. AutoStoreChestFruits: "After the full chest batch, store newly received fruits before resuming
+   farming" — baseline fruit sebelum batch, simpan yang baru ("Search fruit", "Select fruit",
+   tombol Store; "some could not be stored; resuming farming").
+7. Respawn/mati/stun menghentikan atau menunda ("character died (health <= 0)").

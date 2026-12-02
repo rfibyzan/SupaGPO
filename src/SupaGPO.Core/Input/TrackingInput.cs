@@ -28,4 +28,6 @@ public sealed class TrackingInput : IInput
     public bool IsKeyHeld(ushort virtualKey) => _inner.IsKeyHeld(virtualKey);
     public (int X, int Y)? GetCursorPosition() => _inner.GetCursorPosition();
     public void MoveCursor(int screenX, int screenY) => _inner.MoveCursor(screenX, screenY);
+    public void MoveRelative(int dx, int dy) => _inner.MoveRelative(dx, dy);
+    public void Wheel(int delta) => _inner.Wheel(delta);
 }

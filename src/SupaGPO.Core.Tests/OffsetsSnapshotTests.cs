@@ -26,4 +26,14 @@ public class OffsetsSnapshotTests
         var snap = OffsetsSnapshot.Load("{\"Loot.LastChestRemoved\": \"chest_1\"}");
         Assert.Equal("chest_1", snap.GetString("Loot.LastChestRemoved"));
     }
+
+    [Fact]
+    public void FlatDumperFormat_OffsetsPrefixIsStripped()
+    {
+        var snap = OffsetsSnapshot.Load("{\"Roblox Version\": \"version-x\", \"Offsets.Player.LocalPlayer\": 280, \"Offsets.Instance.ChildrenStart\": 112}");
+        Assert.True(snap.TryResolve("Player.LocalPlayer", out long lp));
+        Assert.Equal(280, lp);
+        Assert.True(snap.TryResolve("Instance.ChildrenStart", out long cs));
+        Assert.Equal(112, cs);
+    }
 }

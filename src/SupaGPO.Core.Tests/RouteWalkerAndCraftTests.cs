@@ -76,12 +76,62 @@ public class RouteWalkerAndCraftTests
         Assert.Empty(sim.Input.HeldKeys);
     }
 
-    // ===== Auto Craft =====
+    // ===== Auto Craft at Blacksmith Sen =====
 
-    private sealed class FakeMenu : ICraftMenu
+    /// <summary>Scripted Blacksmith Sen: T → chat → Yes → menu (+ "Take a look!" bar) → select → + → fish → CRAFT → X.</summary>
+    private sealed class FakeSen(Sim sim) : ISenCraftGui
     {
-        public bool Open;
-        public PixelRect? FindCraftButton() => Open ? new PixelRect(900, 600, 120, 40) : null;
+        public static readonly GuiRect Go = new(100, 900, 100, 30), Dots = new(300, 900, 100, 30), Bait = new(700, 600, 200, 20),
+            List = new(690, 340, 240, 380), Slot = new(1080, 320, 60, 60), Craft = new(1056, 714, 112, 28), Close = new(1232, 222, 42, 42);
+        public bool ChatOpen, MenuOpen, BarOpen, Selected, ListOpen;
+        public string? InSlot;
+        public readonly List<(string Name, int Count)> Fish = new() { ("Jack-O'-Bite", 1), ("Golden Tigerfin", 1) };
+        public int LegendaryBait = 279;
+        private int _seen;
+
+        public static GuiRect FishRect(int i) => new(1280, 270 + i * 35, 270, 25);
+        public bool SenPromptVisible(out ushort key) { key = 'T'; return GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(0, 0, -40)) <= 6; }
+        public NpcChat? Chat() => ChatOpen ? new NpcChat(MenuOpen ? "Take a look!" : "If you have Blueprints i can craft you items, are you interested?",
+            MenuOpen ? null : Go, null, MenuOpen && BarOpen ? Dots : null) : null;
+        public SenMenu? Menu() => MenuOpen
+            ? new SenMenu(Close, Bait, Selected, List, Slot, InSlot is null ? "0/1" : "1/1",
+                ListOpen ? Fish.Select((f, i) => new SenFishChoice(f.Name, f.Count, FishRect(i))).ToList() : new List<SenFishChoice>(), Craft)
+            : null;
+        public SellConfirmation? Confirmation() => null;
+        public int? LegendaryBaitCount() => LegendaryBait;
+
+        /// <summary>Applies the clicks and key presses the runner sent since the last call.</summary>
+        public void Apply()
+        {
+            var calls = sim.Input.Calls;
+            for (; _seen < calls.Count; _seen++)
+            {
+                if (calls[_seen] == $"TapKey{(int)'T'}") ChatOpen = true;
+                if (calls[_seen] != "LeftDown") continue;
+                string? move = calls.Take(_seen).LastOrDefault(c => c.StartsWith("MoveCursor"));
+                if (move is null) continue;
+                var xy = move[10..].Split(',').Select(int.Parse).ToArray();
+                bool At(GuiRect r) => r.Contains(xy[0], xy[1]);
+                if (ChatOpen && !MenuOpen && At(Go)) { MenuOpen = true; BarOpen = true; }
+                else if (MenuOpen && BarOpen && At(Dots)) BarOpen = false;
+                else if (MenuOpen && At(Close)) { MenuOpen = false; ChatOpen = false; }
+                else if (MenuOpen && At(Bait)) Selected = true;
+                else if (MenuOpen && Selected && At(Slot)) ListOpen = Fish.Any(f => f.Count > 0);
+                else if (MenuOpen && At(Craft) && InSlot is not null)
+                {
+                    int i = Fish.FindIndex(f => f.Name == InSlot);
+                    Fish[i] = (Fish[i].Name, Fish[i].Count - 1);
+                    if (Fish[i].Count == 0) Fish.RemoveAt(i);
+                    InSlot = null;
+                    LegendaryBait++;
+                }
+                else if (MenuOpen && ListOpen)
+                {
+                    for (int i = 0; i < Fish.Count; i++)
+                        if (At(FishRect(i))) { InSlot = Fish[i].Name; ListOpen = false; break; }
+                }
+            }
+        }
     }
 
     private static RecordedFishingRoute Route()
@@ -95,63 +145,75 @@ public class RouteWalkerAndCraftTests
 
     private static FishingSetup Setup() => new(1, 0, 0, 0, -1, 0, -1, 0.5, 0.35, DateTime.UtcNow);
 
-    private static (LegendaryCraftRunner Runner, Sim Sim, FakeMenu Menu) Craft()
+    private static (LegendaryCraftRunner Runner, Sim Sim, FakeSen Sen) Craft()
     {
         var sim = new Sim { Pos = new Vector3(1, 0, 0) };
-        var menu = new FakeMenu();
+        var sen = new FakeSen(sim);
         var runner = new LegendaryCraftRunner(sim.Input, sim.Walker(), () => sim.Pos, () => sim.Character,
-            () => new PixelRect(0, 0, 1920, 1080), menu);
-        return (runner, sim, menu);
+            () => new PixelRect(0, 0, 1920, 1080), sen, new GuiClicker(sim.Input, _ => { }));
+        return (runner, sim, sen);
     }
 
-    private static void Run(LegendaryCraftRunner runner, Sim sim, FakeMenu menu, ref long t, int maxTicks = 5000)
+    private static void Run(LegendaryCraftRunner runner, Sim sim, FakeSen sen, ref long t, int maxTicks = 5000)
     {
         for (int i = 0; i < maxTicks && !runner.Finished; i++)
         {
             var (sleep, _) = runner.Step(t);
             t += Math.Max(10, sleep);
             sim.Tick();
-            if (sim.Input.Calls.LastOrDefault() == $"TapKey{0x45}") menu.Open = true; // E opens Sen's menu
+            sen.Apply();
         }
     }
 
     [Fact]
-    public void Craft_FullTripWalksCraftsAndReturns()
+    public void Craft_FullTrip_WalksToSen_CraftsEveryLegendaryFish_AndReturns()
     {
-        var (runner, sim, menu) = Craft();
+        var (runner, sim, sen) = Craft();
         long t = 0;
-        Assert.True(runner.Start(Route(), Setup(), new FishingSettings(RodSlot: 2, CraftClicks: 2), t));
-        Run(runner, sim, menu, ref t);
+        Assert.True(runner.Start(Route(), Setup(), new FishingSettings(RodSlot: 2), t));
+        Run(runner, sim, sen, ref t);
 
         Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);                                   // Jack-O'-Bite + Golden Tigerfin
+        Assert.Equal(281, sen.LegendaryBait);
+        Assert.Empty(sen.Fish);
+        Assert.False(sen.MenuOpen);                                        // closed with X
+        Assert.False(sen.BarOpen);                                         // "Take a look!" closed with "..."
         Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
-        Assert.Equal(2, sim.Input.Calls.Count(c => c == "TapKey50")); // rod put away + re-equipped
-        Assert.Equal(2, sim.Input.Calls.Count(c => c == "LeftDown")); // two Craft Selected clicks
-        Assert.Contains("MoveCursor960,620", sim.Input.Calls);         // button centre
+        Assert.Equal(2, sim.Input.Calls.Count(c => c == "TapKey50"));      // rod away + re-equipped
         Assert.Equal("MoveCursor960,378", sim.Input.Calls.Last(c => c.StartsWith("MoveCursor"))); // saved cast cursor
         Assert.False(sim.Input.LeftHeld);
     }
 
     [Fact]
-    public void Craft_MenuNeverOpens_FailsAfterRetry()
+    public void Craft_NoLegendaryFish_ClosesAndReturns()
     {
-        var sim2 = new Sim { Pos = new Vector3(1, 0, 0) };
-        var stuckMenu = new FakeMenu();
-        var r2 = new LegendaryCraftRunner(sim2.Input, sim2.Walker(), () => sim2.Pos, () => sim2.Character,
-            () => new PixelRect(0, 0, 1920, 1080), stuckMenu);
-        long t2 = 0;
-        r2.Start(Route(), Setup(), new FishingSettings(), t2);
-        for (int i = 0; i < 5000 && !r2.Finished; i++) { var (s, _) = r2.Step(t2); t2 += Math.Max(10, s); sim2.Tick(); }
-        Assert.Equal(CraftState.Failed, r2.State);
-        Assert.Contains("crafting menu", r2.FailureReason);
-        Assert.Equal(2, sim2.Input.Calls.Count(c => c == $"TapKey{0x45}"));
-        Assert.Empty(sim2.Input.HeldKeys);
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.True(runner.NothingToCraft);
+        Assert.False(sen.MenuOpen);
+    }
+
+    [Fact]
+    public void Craft_StopsAtThe300BaitCap()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.LegendaryBait = 299;                                           // room for one
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(1, runner.Crafted);
+        Assert.Single(sen.Fish);
     }
 
     [Fact]
     public void Craft_RespawnMidTripAborts()
     {
-        var (runner, sim, menu) = Craft();
+        var (runner, sim, _) = Craft();
         long t = 0;
         runner.Start(Route(), Setup(), new FishingSettings(), t);
         for (int i = 0; i < 40; i++) { var (s, _) = runner.Step(t); t += Math.Max(10, s); sim.Tick(); }
@@ -172,28 +234,19 @@ public class RouteWalkerAndCraftTests
         Assert.Equal(reason, runner.FailureReason);
     }
 
-    [Fact]
-    public void Craft_RejectsSetupFarFromRoute()
-    {
-        var (runner, _, _) = Craft();
-        var far = Setup() with { X = 30 };
-        Assert.False(runner.Start(Route(), far, new FishingSettings(), 0));
-        Assert.Contains("within 10 studs", runner.FailureReason);
-    }
-
     // ===== Macro + Auto Craft integration =====
 
-    private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeMenu Menu) MacroWithCraft(
+    private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeSen Sen) MacroWithCraft(
         FishingSettings settings, Func<FishingSetup?> setup)
     {
-        var (runner, sim, menu) = Craft();
+        var (runner, sim, sen) = Craft();
         var screen = new GpoFishingMacroTests.FakeScreen
         {
             OnCapture = n => GpoFishingMacroTests.Frame(bars: n <= 60, cursorRow: 120),
         };
         var macro = new GpoFishingMacro(sim.Input, screen, () => settings, () => 1234, () => 0, autoThread: false,
             craft: runner, craftRoute: Route, setup: setup);
-        return (macro, runner, sim, menu);
+        return (macro, runner, sim, sen);
     }
 
     /// <summary>Plays one cast + bite + reel minigame and returns the time the cooldown ends.</summary>
@@ -213,29 +266,23 @@ public class RouteWalkerAndCraftTests
     [Fact]
     public void Macro_RunsCraftTripAfterMinigame_ThenRecasts()
     {
-        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1,
-            RodSlot: 2);
-        var (macro, runner, sim, menu) = MacroWithCraft(settings, Setup);
+        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1, RodSlot: 2);
+        var (macro, runner, sim, sen) = MacroWithCraft(settings, Setup);
         long t = PlayOneMinigame(macro);
-        int callsBeforeCraft = sim.Input.Calls.Count;
 
         macro.Step(t);
         Assert.Equal(FishingPhase.Craft, macro.Phase);
-
         for (int i = 0; i < 5000 && macro.Phase == FishingPhase.Craft; i++)
         {
             t += Math.Max(10, macro.Step(t));
             sim.Tick();
-            if (sim.Input.Calls.LastOrDefault() == $"TapKey{0x45}") menu.Open = true;
+            sen.Apply();
         }
 
         Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);
         Assert.Equal(FishingPhase.CastDown, macro.Phase);
         Assert.True(macro.Running);
-        var tripCalls = sim.Input.Calls.Skip(callsBeforeCraft).ToList();
-        Assert.Equal(1, tripCalls.Count(c => c == "LeftDown"));                 // one Craft Selected click
-        Assert.Equal(2, tripCalls.Count(c => c == "TapKey50"));                 // rod away + re-equip
-        Assert.Equal("MoveCursor960,378", tripCalls.Last(c => c.StartsWith("MoveCursor")));
         Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
         macro.Stop();
     }
@@ -273,5 +320,141 @@ public class RouteWalkerAndCraftTests
         Assert.Equal(CraftState.Failed, runner.State);
         Assert.False(macro.Running);
         Assert.Equal(FishingPhase.Idle, macro.Phase);
+    }
+
+    // ===== Walk to the saved fishing spot on start =====
+
+    [Fact]
+    public void SpotApproach_PlansStraightOrRouteOrRefuses()
+    {
+        var spot = new Vector3(1, 0, 0);
+        Assert.Empty(FishingSpotApproach.Plan(new Vector3(2, 0, 1), spot, null).Path!);        // already there
+        Assert.Single(FishingSpotApproach.Plan(new Vector3(1, 0, 15), spot, null).Path!);      // short: straight
+        var viaRoute = FishingSpotApproach.Plan(new Vector3(0, 0, -40), spot, Route()).Path!;  // along the route
+        Assert.True(viaRoute.Count > 2);
+        Assert.Equal(spot, viaRoute[^1]);
+        var (path, error) = FishingSpotApproach.Plan(new Vector3(400, 0, 0), spot, null);      // too far
+        Assert.Null(path);
+        Assert.Contains("move within 150 studs", error);
+    }
+
+    private static (GpoFishingMacro Macro, Sim Sim) SpotMacro(FishingSetup? setup, Vector3 start)
+    {
+        var sim = new Sim { Pos = start };
+        var settings = new FishingSettings(AutoRefillBait: false);
+        var macro = new GpoFishingMacro(sim.Input, new GpoFishingMacroTests.FakeScreen(), () => settings, () => 1234, () => 0,
+            autoThread: false, setup: () => setup, craftRoute: () => null,
+            spotWalker: sim.Walker(), position: () => sim.Pos);
+        return (macro, sim);
+    }
+
+    [Fact]
+    public void Macro_WalksToSavedSpot_ThenCasts()
+    {
+        var (macro, sim) = SpotMacro(Setup(), new Vector3(1, 0, 15));
+        macro.Start();
+        long t = 0;
+        macro.Step(t);
+        Assert.Equal(FishingPhase.WalkToSpot, macro.Phase);
+        Assert.DoesNotContain("LeftDown", sim.Input.Calls);                 // no cast while walking
+        for (int i = 0; i < 200 && macro.Phase == FishingPhase.WalkToSpot; i++) { t += 30; macro.Step(t); sim.Tick(); }
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= FishingSpotApproach.ArriveStuds);
+        Assert.Empty(sim.Input.HeldKeys);
+        for (int i = 0; i < 3 && macro.Phase != FishingPhase.CastUp; i++) { t += 300; macro.Step(t); }
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);                      // cast after arriving
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_WithoutSavedSpot_CastsImmediately()
+    {
+        var (macro, sim) = SpotMacro(null, new Vector3(1, 0, 15));
+        macro.Start();
+        macro.Step(0);
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);
+        Assert.Empty(sim.Input.HeldKeys);
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_SpotTooFar_StopsWithReason()
+    {
+        var (macro, _) = SpotMacro(Setup(), new Vector3(400, 0, 0));
+        macro.Start();
+        macro.Step(0);
+        Assert.False(macro.Running);
+        Assert.Contains("move within 150 studs", macro.StatusText);
+    }
+
+    [Fact]
+    public void Macro_SpotWalkStuck_StopsAndReleasesKeys()
+    {
+        var (macro, sim) = SpotMacro(Setup(), new Vector3(1, 0, 15));
+        sim.Frozen = true;
+        macro.Start();
+        long t = 0;
+        for (int i = 0; i < 200 && macro.Running; i++) { macro.Step(t); t += 30; }
+        Assert.False(macro.Running);
+        Assert.Contains("stuck", macro.StatusText);
+        Assert.Empty(sim.Input.HeldKeys);
+    }
+
+    private static (GpoFishingMacro Macro, Sim Sim, Func<FishingUiReading?> SetUi) DriftMacro()
+    {
+        var sim = new Sim { Pos = new Vector3(1, 0, 0) };      // start on the saved spot
+        FishingUiReading ui = FishingUiReading.Missing;
+        var settings = new FishingSettings(AutoRefillBait: false);
+        var macro = new GpoFishingMacro(sim.Input, new GpoFishingMacroTests.FakeScreen(), () => settings, () => 1234, () => 0,
+            autoThread: false, setup: Setup, craftRoute: () => null, fishingUi: () => ui,
+            spotWalker: sim.Walker(), position: () => sim.Pos);
+        return (macro, sim, () => ui);
+    }
+
+    [Fact]
+    public void Macro_MovedWhileWaitingForBite_WalksBackAndRecasts()
+    {
+        var (macro, sim, _) = DriftMacro();
+        macro.Start();
+        long t = 0;
+        macro.Step(t); t += 350; macro.Step(t);                 // cast from the spot
+        t += 100; macro.Step(t);
+        Assert.Equal(FishingPhase.WaitBite, macro.Phase);
+
+        sim.Pos = new Vector3(1, 0, 12);                         // movement key pressed
+        t += 600; macro.Step(t);
+        Assert.Equal(FishingPhase.WalkToSpot, macro.Phase);      // no 17 s wait
+        int casts = sim.Input.Calls.Count(c => c == "LeftDown");
+        for (int i = 0; i < 200 && macro.Phase == FishingPhase.WalkToSpot; i++) { t += 30; macro.Step(t); sim.Tick(); }
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= FishingSpotApproach.ArriveStuds);
+        for (int i = 0; i < 3 && macro.Phase != FishingPhase.CastUp; i++) { t += 300; macro.Step(t); }
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);          // recast from the spot
+        Assert.Equal(casts + 1, sim.Input.Calls.Count(c => c == "LeftDown"));
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_MovedDuringMinigame_FinishesCatchFirst()
+    {
+        FishingUiReading ui = FishingUiReading.Missing;
+        var sim = new Sim { Pos = new Vector3(1, 0, 0) };
+        var settings = new FishingSettings(AutoRefillBait: false);
+        var macro = new GpoFishingMacro(sim.Input, new GpoFishingMacroTests.FakeScreen(), () => settings, () => 1234, () => 0,
+            autoThread: false, setup: Setup, craftRoute: () => null, fishingUi: () => ui,
+            spotWalker: sim.Walker(), position: () => sim.Pos);
+        macro.Start();
+        macro.Step(0); macro.Step(350); macro.Step(450);
+        ui = new FishingUiReading(true, 0x5000, 0.6f, 0.3f, 0.2f);
+        macro.Step(500);
+        Assert.Equal(FishingPhase.Reel, macro.Phase);
+        sim.Pos = new Vector3(1, 0, 12);
+        macro.Step(1200);
+        Assert.Equal(FishingPhase.Reel, macro.Phase);            // tracking is not interrupted
+        ui = FishingUiReading.Missing;                            // catch done
+        macro.Step(1300); macro.Step(1600); macro.Step(4300);    // debounce + 3 s gate → Cooldown
+        macro.Step(4301);                                        // Cooldown → CastDown
+        macro.Step(4302);                                        // drift check before the next cast
+        Assert.Equal(FishingPhase.WalkToSpot, macro.Phase);
+        macro.Stop();
+        Assert.Empty(sim.Input.HeldKeys);
     }
 }

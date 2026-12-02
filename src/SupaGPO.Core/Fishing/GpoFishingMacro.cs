@@ -6,7 +6,7 @@ using SupaGPO.Core.Visual;
 
 namespace SupaGPO.Core.Fishing;
 
-public enum FishingPhase { Idle, EquipRod, CastDown, CastUp, WaitBite, Reel, Cooldown, Refill, Craft }
+public enum FishingPhase { Idle, EquipRod, CastDown, CastUp, WaitBite, Reel, Cooldown, Refill, Craft, WalkToSpot, StartRefill }
 
 /// <summary>
 /// Macro fishing GPO (rekonstruksi Grand Piece.exe): cast = klik singkat; tunggu bite
@@ -48,6 +48,56 @@ public sealed class GpoFishingMacro
     private long _lastSeen, _biteSince, _reelSince, _cooldownUntil, _startedAt, _lastElapsed;
     private int _biteTimeouts;
 
+    // Original reel path (memory UI + PerfectVisualReelController).
+    private readonly Func<FishingUiReading?>? _fishingUi;
+    private readonly PerfectVisualReelController _reel = new();
+    private bool _memReel;
+    private bool _memUiSeen; // FishingUIBill seen once: stop using pixel bite detection
+    private bool _gatePending;
+    private long _gateInactiveSince = -1, _nextCastAt;
+    private readonly FishingBaitSelector? _baitSelector;
+    private readonly CommonBaitRefill? _commonRefill;
+    private readonly Func<bool?>? _rodEquipped; // null result = unknown
+    private readonly RouteWalker? _spotWalker;           // walks to the saved fishing spot on start
+    private readonly Func<System.Numerics.Vector3?>? _position;
+    private bool _spotChecked;
+    private readonly BaitVendorLocator? _baitVendors;
+    private readonly FishSellRunner? _fishSell;
+    private readonly FishBuyerLocator? _fishBuyer;
+    private readonly CameraAligner? _camera;
+    private long _cameraRetryAt;
+    /// <summary>After a failed camera restore, fish as is and try again this much later.</summary>
+    public const int CameraRetryMs = 60_000;
+    private bool _npcIsBuyer;       // the NPC walk targets the Fish Buyer (else the bait vendor)
+    private int _purchasesSeen;     // bait purchases already followed up with a sale
+    private int _sellFirstAt = -1;  // Minigames when fish were last sold first because the Peli was short
+    private long _buyerRetryAt;
+    private bool _walkingToVendor;
+    private bool _startRefillDone;
+    private long _startRefillSince;
+    /// <summary>Give up waiting for the bait counts at start after this long and fish anyway.</summary>
+    public const int StartRefillTimeoutMs = 15_000;
+    /// <summary>Vendor walks get this close unless the E prompt shows first.</summary>
+    public const float VendorArriveStuds = 1f;
+    private long _vendorRetryAt;
+    private long _nextDriftCheckAt;
+    /// <summary>Farther than this from the saved spot between casts = walk back first.</summary>
+    public const float DriftStuds = 5f;
+    public const int DriftCheckMs = 500;
+    private int _equipAttempts;
+    private long _equipRetryAt;
+    public const int EquipRetryMs = 1000;
+    public const int CatchDebounceMs = 300;      // original cast gate: UI gone this long = catch finished
+    public const int RecastAfterCatchMs = 3000;  // next cast 3 s after the UI disappeared
+    private long _reelBill, _frozenSince, _recoverUntil, _readFailSince;
+    private float _frozenPlayerY, _frozenGoalY;
+    public const int TrackPollMs = 8;            // original Task.Delay(8) while tracking
+    public const int FrozenUiMs = 8000;          // no UI movement this long = frozen
+    public const int FrozenRecoverMs = 500;      // release + reset tracker for this long
+    public const int RecoverPollMs = 25;
+    private const float FrozenEpsilon = 0.0001f;
+    public string LastReelMode { get; private set; } = "";
+
     public event Action? StatusChanged;
     public event Action? MinigameCompleted;
     public event Action<bool>? RunningChanged;
@@ -57,7 +107,12 @@ public sealed class GpoFishingMacro
         ReelDebugDumper? debug = null,
         GpoCharacterReader? characterReader = null, GpoNavigator? navigator = null,
         LegendaryCraftRunner? craft = null, Func<RecordedFishingRoute?>? craftRoute = null,
-        Func<FishingSetup?>? setup = null, Action? refreshCharacter = null)
+        Func<FishingSetup?>? setup = null, Action? refreshCharacter = null,
+        Func<FishingUiReading?>? fishingUi = null, FishingBaitSelector? baitSelector = null,
+        CommonBaitRefill? commonRefill = null, Func<bool?>? rodEquipped = null,
+        RouteWalker? spotWalker = null, Func<System.Numerics.Vector3?>? position = null,
+        BaitVendorLocator? baitVendors = null, FishSellRunner? fishSell = null, FishBuyerLocator? fishBuyer = null,
+        CameraAligner? camera = null)
     {
         _input = input;
         _screen = screen;
@@ -73,6 +128,16 @@ public sealed class GpoFishingMacro
         _craftRoute = craftRoute ?? (() => null);
         _setup = setup ?? (() => null);
         _refreshCharacter = refreshCharacter ?? (() => characterReader?.Refresh());
+        _fishingUi = fishingUi;
+        _baitSelector = baitSelector;
+        _commonRefill = commonRefill;
+        _rodEquipped = rodEquipped;
+        _spotWalker = spotWalker;
+        _position = position;
+        _baitVendors = baitVendors;
+        _fishSell = fishSell;
+        _fishBuyer = fishBuyer;
+        _camera = camera;
     }
 
     private readonly bool _autoThread;
@@ -102,6 +167,27 @@ public sealed class GpoFishingMacro
             _lastRefillMinigames = -1;
             _lastCraftMinigames = -1;
             _lastSeen = 0;
+            _memReel = false;
+            _gatePending = false;
+            _gateInactiveSince = -1;
+            _nextCastAt = 0;
+            _commonRefill?.Reset();
+            _equipAttempts = 0;
+            _equipRetryAt = 0;
+            _spotChecked = false;
+            _camera?.Reset();
+            _cameraRetryAt = 0;
+            _walkingToVendor = false;
+            _vendorRetryAt = 0;
+            _startRefillDone = false;
+            _purchasesSeen = _commonRefill?.Purchases ?? 0;
+            _sellFirstAt = -1;
+            _npcIsBuyer = false;
+            _buyerRetryAt = 0;
+            _fishSell?.Reset();
+            _fishSell?.Request();
+            if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
+            _reelBill = 0;
             _roi = null;
             _controller.Reset();
             _debug?.ResetRun();
@@ -127,6 +213,8 @@ public sealed class GpoFishingMacro
             _thread = null;
             Running = false;
             _craft?.Cancel();
+            _spotWalker?.Cancel();
+            if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
             _lastElapsed = _now() - _startedAt;
             ReleaseLeft();
             Phase = FishingPhase.Idle;
@@ -156,6 +244,15 @@ public sealed class GpoFishingMacro
         if (!_input.IsProcessForeground(pid))
         {
             if (Phase is FishingPhase.Reel or FishingPhase.CastDown) ReleaseLeft();
+            if (Phase == FishingPhase.WalkToSpot)
+            {
+                // Stop walking while unfocused; the walk is planned again from the new position.
+                _spotWalker?.Cancel();
+                _spotChecked = false;
+                _walkingToVendor = false;
+                if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
+                Phase = FishingPhase.Idle;
+            }
             SetStatus("Paused — focus the Roblox window (hover your fishing spot)");
             return 400;
         }
@@ -166,9 +263,26 @@ public sealed class GpoFishingMacro
         switch (Phase)
         {
             case FishingPhase.Idle:
+                // On start: check the Common bait first (buying at the nearest vendor when low), then walk to
+                // the saved fishing spot, then cast. The bait GUI only exists while the rod is held.
+                if (!_startRefillDone && (_commonRefill is not null && S.AutoRefillBait || _fishSell is not null && S.AutoSellFish)
+                    && _fishingUi?.Invoke() is not null)
+                {
+                    if (EnsureRodEquipped(now) is int rodWait) return rodWait;
+                    _startRefillSince = now;
+                    Enter(FishingPhase.StartRefill, now);
+                    return 50;
+                }
+                // With a saved fishing spot: read where the character is and walk there first.
+                if (!_spotChecked)
+                {
+                    _spotChecked = true;
+                    if (TryStartSpotWalk(now)) return 50;
+                }
                 // Equip rod dulu bila diaktifkan: mulai dengan rod TIDAK dipegang,
                 // karena menekan slot yang sama di GPO melepas rod (toggle).
-                if (S.EquipOnStart)
+                // When the rod can be read from memory the cast step equips it only if needed.
+                if (S.EquipOnStart && _rodEquipped?.Invoke() is null)
                 {
                     _input.TapKey((ushort)(0x30 + Math.Clamp(S.RodSlot, 1, 9)));
                     Enter(FishingPhase.CastDown, now);
@@ -184,22 +298,57 @@ public sealed class GpoFishingMacro
                 Enter(FishingPhase.CastDown, now);
                 return 400;
 
+            case FishingPhase.WalkToSpot:
+                return StepSpotWalk(now);
+
+            case FishingPhase.StartRefill:
+                return StepStartRefill(now, rect);
+
             case FishingPhase.CastDown:
+                // Moved off the saved spot since the last cast (e.g. a movement key was pressed): walk back first.
+                if (DriftedFromSpot() && TryStartSpotWalk(now, "Moved away from the saved fishing spot · walking back")) return 50;
+                if (!_memUiSeen && _fishingUi?.Invoke() is not null) _memUiSeen = true;
+                if (EnsureRodEquipped(now) is int equipWait) return equipWait;
+                // Original pre-cast step: the chosen bait (Auto: Legendary, then Common) must be selected.
+                if (_memUiSeen && _baitSelector is not null && !_baitSelector.Ready(now, rect))
+                {
+                    SetStatus(_baitSelector.Status);
+                    return 100;
+                }
+                if (RestoreFishingCamera(now, rect) is int cameraWait) return cameraWait;
                 RestoreCastingCursor(rect);
+                _reelBill = 0; // original clears the tracked FishingUIBill when casting
                 _input.LeftDown();
                 _leftDown = true;
                 Enter(FishingPhase.CastUp, now);
+                SetStatus("Fishing · casting");
                 return Math.Max(10, S.CastClickMs);
 
             case FishingPhase.CastUp:
                 ReleaseLeft();
                 _biteSince = now;
+                // "350 ms cast dispatched · 17-second bite watchdog armed"
+                _nextCastAt = now + (long)S.BiteTimeoutSec * 1000;
+                _gatePending = false;
                 Enter(FishingPhase.WaitBite, now);
                 return BiteSettleMs;
+
+            case FishingPhase.WaitBite when _memUiSeen:
+                return StepMemoryWait(_fishingUi?.Invoke(), now, rect);
 
             case FishingPhase.WaitBite:
             {
                 if (now - _biteSince < BiteSettleMs) return SearchPollMs;
+                // Original: the minigame starts when GPO shows FishingUIBill; read from memory.
+                FishingUiReading? ui = _fishingUi?.Invoke();
+                // FishingUIBill only exists while the minigame runs, so a readable PlayerGui (any
+                // non-null reading) is enough to use the original memory path; the screen is only
+                // used when the game cannot be read at all.
+                if (ui is not null)
+                {
+                    _memUiSeen = true;
+                    return StepMemoryWait(ui, now, rect);
+                }
                 var reading = Detect(rect, full: true);
                 if (reading is not null)
                 {
@@ -215,14 +364,17 @@ public sealed class GpoFishingMacro
                 {
                     _biteTimeouts++;
                     _debug?.Log(now, $"TIMEOUT n={_biteTimeouts}");
-                    SetStatus($"No bite after {S.BiteTimeoutSec}s — recasting ({_biteTimeouts})");
+                    SetStatus($"No bite after {S.BiteTimeoutSec}s · recasting ({_biteTimeouts})");
                     // Self-heal equip hanya bila user memilih toggle-equip (EquipOnStart).
                     Enter(_biteTimeouts % 2 == 0 && S.EquipOnStart ? FishingPhase.EquipRod : FishingPhase.CastDown, now);
                     return 300;
                 }
-                SetStatus($"Waiting for bite… {(now - _biteSince) / 1000}s");
+                SetStatus($"Fishing · waiting for bite {(now - _biteSince) / 1000}s");
                 return SearchPollMs;
             }
+
+            case FishingPhase.Reel when _memReel:
+                return StepMemoryWait(_fishingUi?.Invoke(), now, rect);
 
             case FishingPhase.Reel:
             {
@@ -267,7 +419,7 @@ public sealed class GpoFishingMacro
 
                     // Isi ulang bait: tiap N minigame (counter sejak start; bait tak bisa dibaca
                     // dari memori). Bait penuh (teks merah) → lewati beberapa trigger.
-                    bool due = S.AutoRefillBait && Minigames > 0 &&
+                    bool due = S.AutoRefillBait && !(_memUiSeen && _commonRefill is not null) && Minigames > 0 &&
                         Minigames % Math.Max(1, S.RefillEvery) == 0 && _lastRefillMinigames != Minigames;
                     if (due)
                     {
@@ -342,11 +494,303 @@ public sealed class GpoFishingMacro
         return true;
     }
 
+    /// <summary>
+    /// Original RestoreFishingCamera: before casting, turn and zoom the camera back to the saved spot's
+    /// (it changes when you move the camera, or after a walk to a vendor or Sen). Returns the wait in ms
+    /// while aligning; null once aligned, or when it failed (then it fishes as is and retries later).
+    /// </summary>
+    private int? RestoreFishingCamera(long now, PixelRect client)
+    {
+        if (_camera is null || !S.RestoreCamera || _setup() is not { } s || now < _cameraRetryAt) return null;
+        int x = client.X + (int)Math.Round(s.CursorU * client.W), y = client.Y + (int)Math.Round(s.CursorV * client.H);
+        switch (_camera.Step(s.CameraTarget(), x, y))
+        {
+            case CameraAlignState.Working:
+                SetStatus(_camera.Status);
+                return CameraAligner.SettleMs;
+            case CameraAlignState.Failed:
+                AppLog.Line($"Camera: {_camera.Status}");
+                _debug?.Log(now, $"CAMERA failed: {_camera.Status}");
+                _cameraRetryAt = now + CameraRetryMs;
+                SetStatus($"{_camera.Status} · fishing anyway");
+                return null;
+            default:
+                return null;
+        }
+    }
+
     /// <summary>Original RestoreCastingCursor: put the cursor back on the saved cast position before casting.</summary>
     private void RestoreCastingCursor(PixelRect client)
     {
         if (_setup() is not { } s) return;
         _input.MoveCursor(client.X + (int)Math.Round(s.CursorU * client.W), client.Y + (int)Math.Round(s.CursorV * client.H));
+    }
+
+    /// <summary>
+    /// Original "Equip fishing rod in slot N": press the rod slot only while no rod is held, three tries.
+    /// Returns the wait in ms while equipping, or null once the rod is held (or cannot be read).
+    /// </summary>
+    private int? EnsureRodEquipped(long now)
+    {
+        if (_rodEquipped?.Invoke() != false) { _equipAttempts = 0; return null; }
+        if (now < _equipRetryAt) return 100;
+        if (_equipAttempts >= 3)
+        {
+            StopFromMacroThread("Equip failed after 3 attempts");
+            return 100;
+        }
+        _equipAttempts++;
+        _input.TapKey((ushort)(0x30 + Math.Clamp(S.RodSlot, 1, 9)));
+        _equipRetryAt = now + EquipRetryMs;
+        SetStatus($"Equip fishing rod in slot {Math.Clamp(S.RodSlot, 1, 9)} · attempt {_equipAttempts}");
+        return 100;
+    }
+
+    /// <summary>
+    /// Bait and fish as one errand. While the Peli pays for the Common bait it is bought first, then fish are sold
+    /// so the Peli climbs back towards the cap. Only when the Peli is short are fish sold first, once per catch
+    /// count, so an empty fish bag does not send the character to the Fish Buyer over and over. Null when there
+    /// is nothing to do; otherwise the wait in ms (casting waits meanwhile).
+    /// </summary>
+    private int? StepBaitAndFish(long now, PixelRect rect)
+    {
+        bool sell = _fishSell is not null && S.AutoSellFish;
+        bool refill = _commonRefill is not null && S.AutoRefillBait;
+        if (refill && _commonRefill!.Purchases != _purchasesSeen)
+        {
+            _purchasesSeen = _commonRefill.Purchases;
+            // Bought first: sell now. After a sell-first purchase the sale has already been made.
+            if (sell && _sellFirstAt != Minigames) _fishSell!.Request();
+        }
+        // Finish what has started: a purchase, or a sale (with its walk to the Fish Buyer).
+        if (refill && _commonRefill!.Busy && StepRefill(now, rect) is int buying) return buying;
+        if (sell && (_fishSell!.Busy || _fishSell.WaitingForBuyerPrompt) && StepFishSell(now, rect) is int selling) return selling;
+        if (refill)
+        {
+            if (sell && _sellFirstAt != Minigames && _commonRefill!.DueButShort(now))
+            {
+                _sellFirstAt = Minigames;
+                _fishSell!.Request();
+                AppLog.Line("Not enough Peli for the Common bait · selling fish first");
+                if (StepFishSell(now, rect) is int sellFirst) return sellFirst;
+            }
+            if (StepRefill(now, rect) is int bait) return bait;
+        }
+        return sell ? StepFishSell(now, rect) : null;
+    }
+
+    /// <summary>One tick of the Common bait refill; null when it has nothing to do (walks to a vendor when needed).</summary>
+    private int? StepRefill(long now, PixelRect rect)
+    {
+        if (!_commonRefill!.Tick(now, rect)) return null;
+        if (_commonRefill.WaitingForVendorPrompt && TryStartVendorWalk(now)) return 50;
+        SetStatus(_commonRefill.Status);
+        return 50;
+    }
+
+    /// <summary>
+    /// One tick of the fish sale. Null when it has nothing to do; otherwise the wait in ms (walking to the
+    /// Fish Buyer when its prompt is not on screen).
+    /// </summary>
+    private int? StepFishSell(long now, PixelRect rect)
+    {
+        if (!_fishSell!.Tick(now, rect)) return null;
+        if (_fishSell.WaitingForBuyerPrompt && TryStartBuyerWalk(now)) return 50;
+        SetStatus(_fishSell.Status);
+        return 50;
+    }
+
+    /// <summary>Walk to the Fish Buyer NPC (Workspace/NPCs/Fish Buyer); the walk stops once its T prompt shows.</summary>
+    private bool TryStartBuyerWalk(long now)
+    {
+        if (_spotWalker is null || _position is null || _fishBuyer is null || now < _buyerRetryAt) return false;
+        _refreshCharacter();
+        if (_position() is not { } from || _fishBuyer.Find() is not { } buyer)
+        {
+            _buyerRetryAt = now + 5_000;
+            return false;
+        }
+        var target = new System.Numerics.Vector3(buyer.Position.X, from.Y, buyer.Position.Z);
+        var (path, error) = FishSpotPlan(from, target);
+        if (path is null || path.Count == 0)
+        {
+            _buyerRetryAt = now + 10_000;
+            if (error is not null) AppLog.Line($"Fish Buyer: {error}");
+            return false;
+        }
+        ReleaseLeft();
+        _walkingToVendor = true;
+        _npcIsBuyer = true;
+        _spotWalker.ArriveRadius = VendorArriveStuds;
+        _spotWalker.Start(path, now);
+        AppLog.Line($"Selling fish · walking to the Fish Buyer at ({buyer.Position.X:0.0}, {buyer.Position.Z:0.0})");
+        Enter(FishingPhase.WalkToSpot, now);
+        SetStatus("Selling fish · walking to the Fish Buyer");
+        return true;
+    }
+
+    private static (IReadOnlyList<System.Numerics.Vector3>? Path, string? Error) FishSpotPlan(System.Numerics.Vector3 from, System.Numerics.Vector3 to) =>
+        FishingSpotApproach.Plan(from, to, null);
+
+    /// <summary>
+    /// Start-up errand: buys the Common bait and sells fish (see <see cref="StepBaitAndFish"/>) until there is
+    /// nothing left to do, then hands over to the saved-spot walk and the first cast.
+    /// </summary>
+    private int StepStartRefill(long now, PixelRect rect)
+    {
+        if (StepBaitAndFish(now, rect) is int wait)
+        {
+            if (Phase != FishingPhase.StartRefill) return wait;   // walking to a vendor or the Fish Buyer
+            bool working = _commonRefill is { Busy: true } or { WaitingForVendorPrompt: true }
+                || _fishSell is { Busy: true } or { WaitingForBuyerPrompt: true };
+            if (working) _startRefillSince = now;
+            // Waiting without doing anything (bait counts unreadable) for too long: fish anyway; the errand
+            // keeps running between casts.
+            else if (now - _startRefillSince > StartRefillTimeoutMs)
+            {
+                AppLog.Line($"Start bait check skipped: {_commonRefill?.Status}");
+                _startRefillDone = true;
+                Enter(FishingPhase.Idle, now);
+                return 50;
+            }
+            return wait;
+        }
+        _startRefillDone = true;
+        _debug?.Log(now, "START bait check done");
+        Enter(FishingPhase.Idle, now);
+        return 50;
+    }
+
+    /// <summary>True when a saved spot exists and the character is more than <see cref="DriftStuds"/> away from it.</summary>
+    private bool DriftedFromSpot()
+    {
+        if (_spotWalker is null || _position is null || _setup() is not { } spot) return false;
+        _refreshCharacter();
+        return _position() is { } p
+            && GpoPathPlanner.HorizontalDistance(p, new System.Numerics.Vector3((float)spot.X, (float)spot.Y, (float)spot.Z)) > DriftStuds;
+    }
+
+    /// <summary>Plans and starts the walk to the saved fishing spot; false when no walk is needed.</summary>
+    private bool TryStartSpotWalk(long now, string? reason = null)
+    {
+        if (_spotWalker is null || _position is null || _setup() is not { } spot) return false;
+        _refreshCharacter();
+        if (_position() is not { } from)
+        {
+            StopFromMacroThread("Cannot read character position");
+            return true;
+        }
+        var target = new System.Numerics.Vector3((float)spot.X, (float)spot.Y, (float)spot.Z);
+        var (path, error) = FishingSpotApproach.Plan(from, target, _craftRoute());
+        if (error is not null)
+        {
+            StopFromMacroThread(error);
+            return true;
+        }
+        if (path!.Count == 0)
+        {
+            _debug?.Log(now, "SPOT already at saved fishing spot");
+            return false;
+        }
+        ReleaseLeft();
+        _spotWalker.Start(path, now);
+        if (reason is not null) { AppLog.Line(reason); _debug?.Log(now, "SPOT drift"); }
+        _debug?.Log(now, $"SPOT walk start from=({from.X:F1},{from.Z:F1}) waypoints={path.Count}");
+        Enter(FishingPhase.WalkToSpot, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Bait purchase due but no E prompt on screen: walk to the nearest Common Fish Bait vendor
+    /// (Workspace/BuyableItems). False when there is no vendor or it cannot be reached.
+    /// </summary>
+    private bool TryStartVendorWalk(long now)
+    {
+        if (_spotWalker is null || _position is null || _baitVendors is null || now < _vendorRetryAt) return false;
+        _refreshCharacter();
+        if (_position() is not { } from || _baitVendors.Nearest(from) is not { } vendor)
+        {
+            _vendorRetryAt = now + 5_000;
+            return false;
+        }
+        // Walk at the vendor itself; the walk stops once its E prompt appears (see StepSpotWalk).
+        var target = new System.Numerics.Vector3(vendor.Position.X, from.Y, vendor.Position.Z);
+        var (path, error) = FishingSpotApproach.Plan(from, target, null);
+        if (error is not null || path!.Count == 0)
+        {
+            // Too far, or already standing there without a visible prompt: retry later.
+            _vendorRetryAt = now + 10_000;
+            if (error is not null) AppLog.Line($"Bait vendor: {error}");
+            return false;
+        }
+        ReleaseLeft();
+        _walkingToVendor = true;
+        _npcIsBuyer = false;
+        _spotWalker.ArriveRadius = VendorArriveStuds;
+        _spotWalker.Start(path, now);
+        AppLog.Line($"Bait low · walking to the Common Fish Bait vendor at ({vendor.Position.X:0.0}, {vendor.Position.Z:0.0})");
+        Enter(FishingPhase.WalkToSpot, now);
+        SetStatus("Bait low · walking to the Common Fish Bait vendor");
+        return true;
+    }
+
+    private int StepSpotWalk(long now)
+    {
+        _refreshCharacter();
+        var status = _spotWalker!.Step(now);
+        if (_walkingToVendor)
+        {
+            // Stop as soon as the vendor's E prompt shows (it appears only inside its activation range);
+            // blocked by the vendor model = as close as we can get, so try the purchase from there.
+            if (status == RouteWalkStatus.Walking
+                && (_npcIsBuyer ? _fishSell?.PromptVisible() : _commonRefill?.PromptVisible()) == true)
+            {
+                _spotWalker.Cancel();
+                status = RouteWalkStatus.Arrived;
+            }
+            else if (status == RouteWalkStatus.Stuck) status = RouteWalkStatus.Arrived;
+        }
+        switch (status)
+        {
+            case RouteWalkStatus.Walking when _walkingToVendor && _npcIsBuyer:
+                SetStatus($"Selling fish · walking to the Fish Buyer ({_spotWalker.WaypointIndex + 1}/{_spotWalker.WaypointCount})");
+                return 30;
+            case RouteWalkStatus.Walking when _walkingToVendor:
+                SetStatus($"Bait low · walking to the Common Fish Bait vendor ({_spotWalker.WaypointIndex + 1}/{_spotWalker.WaypointCount})");
+                return 30;
+            case RouteWalkStatus.Walking:
+                string left = _position?.Invoke() is { } p && _setup() is { } s
+                    ? $" · {GpoPathPlanner.HorizontalDistance(p, new System.Numerics.Vector3((float)s.X, (float)s.Y, (float)s.Z)):0} studs"
+                    : "";
+                SetStatus($"Walking to saved fishing spot ({_spotWalker.WaypointIndex + 1}/{_spotWalker.WaypointCount}){left}");
+                return 30;
+            case RouteWalkStatus.Arrived when _walkingToVendor:
+                // At the vendor: the refill sees the E prompt and buys; afterwards the back-to-spot
+                // check walks to the saved spot before the next cast.
+                _walkingToVendor = false;
+                _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
+                _debug?.Log(now, "VENDOR arrived");
+                _gatePending = false;
+                _nextCastAt = 0;
+                _memUiSeen = true;
+                Enter(_startRefillDone ? FishingPhase.WaitBite : FishingPhase.StartRefill, now);
+                SetStatus(_npcIsBuyer ? "At the Fish Buyer" : "At the Common Fish Bait vendor");
+                _npcIsBuyer = false;
+                return 250;
+            case RouteWalkStatus.Arrived:
+                _debug?.Log(now, "SPOT arrived");
+                Enter(FishingPhase.Idle, now);
+                SetStatus("At saved fishing spot");
+                return 250; // let the character stop before equipping and casting
+            case RouteWalkStatus.Stuck:
+                StopFromMacroThread(_walkingToVendor
+                    ? (_npcIsBuyer ? "Could not reach the Fish Buyer (stuck)" : "Could not reach the Common Fish Bait vendor (stuck)")
+                    : "Could not reach the saved fishing spot (stuck)");
+                return 100;
+            default:
+                StopFromMacroThread("Could not reach the saved fishing spot (character position lost)");
+                return 100;
+        }
     }
 
     private void StopFromMacroThread(string reason)
@@ -355,10 +799,145 @@ public sealed class GpoFishingMacro
         Running = false;
         _lastElapsed = _now() - _startedAt;
         ReleaseLeft();
+        _spotWalker?.Cancel();
+        if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
         Phase = FishingPhase.Idle;
         SetStatus($"Fishing stopped · {reason}");
         RunningChanged?.Invoke(false);
     }
+
+    // ===== original reel path =====
+
+    private static double Seconds(long ms) => ms / 1000.0;
+
+    /// <summary>
+    /// One loop of the original engine between casts (0x14051F973 – 0x1405202E3): track while the
+    /// fishing UI is active; otherwise release and wait for the cast gate.
+    /// </summary>
+    private int StepMemoryWait(FishingUiReading? ui, long now, PixelRect rect)
+    {
+        if (ui is null)
+        {
+            ReleaseLeft();
+            SetStatus("Reconnecting fishing reader after repeated read failures");
+            return 250;
+        }
+
+        if (ui.Active)
+        {
+            if (ui.Bill != _reelBill)
+            {
+                // A new FishingUIBill since the cast: count it and restart the controller (0x14051FABB).
+                _reelBill = ui.Bill;
+                Minigames++;
+                _biteTimeouts = 0;
+                _reelSince = now;
+                _reel.Reset(Seconds(now));
+                _frozenSince = 0;
+                _recoverUntil = 0;
+                _debug?.Log(now, $"BITE source=memory minigames={Minigames}");
+            }
+            _gatePending = true;
+            _gateInactiveSince = -1;
+            _memReel = true;
+            if (Phase != FishingPhase.Reel) Enter(FishingPhase.Reel, now);
+            return StepMemoryReel(ui, now);
+        }
+
+        ReleaseLeft();
+        if (_reelBill != 0) _reel.Reset(Seconds(now));
+        _frozenSince = 0;
+        // Original: the Common bait refill runs first and blocks casting while busy (0x14051F995); the fish
+        // sale joins it as one errand. Both run before the back-to-spot check so a visit to an NPC is not abandoned.
+        if (StepBaitAndFish(now, rect) is int errand) return errand;
+        // While waiting for a bite (no catch pending), moving off the spot cancels the cast in GPO:
+        // walk back right away instead of waiting for the 17-second watchdog.
+        if (_reelBill == 0 && now >= _nextDriftCheckAt)
+        {
+            _nextDriftCheckAt = now + DriftCheckMs;
+            if (DriftedFromSpot() && TryStartSpotWalk(now, "Moved away from the saved fishing spot · walking back"))
+            {
+                _gatePending = false;
+                _nextCastAt = 0;
+                return 50;
+            }
+        }
+        if (CastGateReady(now))
+        {
+            _memReel = false;
+            if (_reelBill != 0)
+            {
+                MinigameCompleted?.Invoke();
+                _debug?.Log(now, $"END source=memory minigames={Minigames} reelMs={now - _reelSince}");
+            }
+            else
+            {
+                _biteTimeouts++;
+                _debug?.Log(now, $"TIMEOUT n={_biteTimeouts}");
+            }
+            _cooldownUntil = now;
+            Enter(FishingPhase.Cooldown, now);
+            return 1;
+        }
+        if (Phase != FishingPhase.WaitBite) Enter(FishingPhase.WaitBite, now);
+        SetStatus("Fishing · waiting for bite");
+        return TrackPollMs;
+    }
+
+    /// <summary>
+    /// Original cast gate (0x140521FE0). After a minigame the UI must stay gone for 300 ms (flicker
+    /// debounce), then the next cast is 3 s after it disappeared; without a minigame the cast's
+    /// 17-second watchdog decides.
+    /// </summary>
+    private bool CastGateReady(long now)
+    {
+        if (_gatePending)
+        {
+            if (_gateInactiveSince < 0) _gateInactiveSince = now;
+            if (now - _gateInactiveSince < CatchDebounceMs) return false;
+            _gatePending = false;
+            _nextCastAt = _gateInactiveSince + RecastAfterCatchMs;
+        }
+        return now >= _nextCastAt;
+    }
+
+    /// <summary>
+    /// One tracking tick: frozen-UI watchdog (8 s without movement → release and reset for 500 ms),
+    /// then <see cref="PerfectVisualReelController.Decide"/>; the button only changes when the decision does.
+    /// </summary>
+    private int StepMemoryReel(FishingUiReading ui, long now)
+    {
+        if (_frozenSince == 0 || Math.Abs(ui.PlayerY - _frozenPlayerY) > FrozenEpsilon || Math.Abs(ui.GoalY - _frozenGoalY) > FrozenEpsilon)
+        {
+            _frozenSince = now;
+            _frozenPlayerY = ui.PlayerY;
+            _frozenGoalY = ui.GoalY;
+        }
+        if (now - _frozenSince >= FrozenUiMs)
+        {
+            _recoverUntil = now + FrozenRecoverMs;
+            _frozenSince = now;
+            _reel.Reset(Seconds(now));
+            AppLog.Line("Frozen fishing UI · releasing input and resetting tracker");
+        }
+        if (now < _recoverUntil)
+        {
+            ReleaseLeft();
+            SetStatus("Fishing · recovering tracker");
+            return RecoverPollMs;
+        }
+
+        var decision = _reel.Decide(ui.Metrics, PerfectVisualReelTuning.Engine, Seconds(now));
+        LastReelMode = decision.Mode;
+        LastProgress = Math.Clamp(1 - Math.Abs(decision.Error), 0, 1);
+        if (decision.Held && !_leftDown) { _input.LeftDown(); _leftDown = true; }
+        else if (!decision.Held && _leftDown) { _input.LeftUp(); _leftDown = false; }
+        _debug?.Log(now, $"TRACK mode={decision.Mode} bar={ui.Metrics.Bar:F4} fish={ui.Metrics.Fish:F4} " +
+            $"size={ui.PlayerHeight:F4} err={decision.Error:F4} u={decision.Control:F2} hold={decision.Held}");
+        SetStatus("Fishing · tracking");
+        return TrackPollMs;
+    }
+
 
     private int StepReel(ReelReading reading, long now)
     {
@@ -433,6 +1012,8 @@ public sealed class GpoFishingMacro
             FishingPhase.Reel => "Reeling…",
             FishingPhase.Refill => "Refilling bait…",
             FishingPhase.Craft => "Auto Craft…",
+            FishingPhase.WalkToSpot => "Walking to saved fishing spot…",
+            FishingPhase.StartRefill => "Checking Common bait…",
             _ => StatusText,
         });
     }

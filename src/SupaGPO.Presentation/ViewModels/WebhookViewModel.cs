@@ -32,6 +32,14 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
         set { _host.Settings.Webhook = _host.Settings.Webhook with { CatchNotify = value }; OnPropertyChanged(); }
     }
 
+    public bool FruitSpawnNotifier
+    {
+        get => _host.Settings.Loot.FruitSpawnNotifier;
+        set { _host.Settings.Loot = _host.Settings.Loot with { FruitSpawnNotifier = value }; OnPropertyChanged(); }
+    }
+
+    public string FruitSpawnStatus => _host.FruitSpawnStatus;
+
     public string Status
     {
         get => _status;
@@ -50,5 +58,5 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
         Status = outcome == WebhookSendOutcome.Success ? "Webhook connected." : "Webhook test failed.";
     }
 
-    public void Refresh() => OnPropertyChanged(null);
+    public void Refresh() => OnPropertyChanged(nameof(FruitSpawnStatus));
 }

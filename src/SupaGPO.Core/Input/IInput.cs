@@ -26,4 +26,8 @@ public interface IInput
     // Cursor (screen coordinates). Defaults keep test fakes source-compatible.
     (int X, int Y)? GetCursorPosition() => null;
     void MoveCursor(int screenX, int screenY) { }
+    /// <summary>Relative mouse move (SendInput MOUSEEVENTF_MOVE), used to make Roblox register a hover.</summary>
+    void MoveRelative(int dx, int dy) { }
+    /// <summary>Mouse wheel at the cursor (120 = one notch up, -120 = down).</summary>
+    void Wheel(int delta) { }
 }

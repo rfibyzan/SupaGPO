@@ -224,19 +224,44 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
     // ===== rantai engine (kamera live; offset per-instance dari dump nyata) =====
 
     /// <summary>DataModel: exeBase + FakeDataModel.Pointer → FakeData → +RealDataModel → DataModel.</summary>
+    /// <remarks>
+    /// The FakeDataModel global can point at an empty placeholder DataModel ("Ugc", no children)
+    /// while the game DataModel is reached through VisualEngine → FakeDataModel. Both routes are
+    /// tried and the first DataModel that has children wins (verified live on 2026-12-02).
+    /// </remarks>
     public long ReadDataModel()
     {
         if (!IsAttached) return 0;
-        if (!_offsets.TryResolve("FakeDataModel.Pointer", out long ptrOff) &&
-            !_offsets.TryResolve("FakeDataModelPointer", out ptrOff))
-            return 0;
-        if (!TryReadPointer(_exeBase + ptrOff, out long fake) || !IsValidInstance(fake))
-            return 0;
         if (!_offsets.TryResolve("FakeDataModel.RealDataModel", out long realOff) &&
             !_offsets.TryResolve("RealDataModel", out realOff))
             return 0;
-        return TryReadPointer(fake + realOff, out long real) && IsValidInstance(real) ? real : 0;
+
+        long fallback = 0;
+        foreach (long fake in FakeDataModelCandidates())
+        {
+            if (!IsValidInstance(fake) || !TryReadPointer(fake + realOff, out long real) || !IsValidInstance(real)) continue;
+            if (HasChildren(real)) return real;
+            if (fallback == 0) fallback = real;
+        }
+        return fallback;
     }
+
+    private IEnumerable<long> FakeDataModelCandidates()
+    {
+        if ((_offsets.TryResolve("VisualEngine.Pointer", out long vePtr))
+            && _offsets.TryResolve("VisualEngine.FakeDataModel", out long veFake)
+            && TryReadPointer(_exeBase + vePtr, out long ve) && IsValidInstance(ve)
+            && TryReadPointer(ve + veFake, out long fromVe))
+            yield return fromVe;
+        if ((_offsets.TryResolve("FakeDataModel.Pointer", out long ptrOff) || _offsets.TryResolve("FakeDataModelPointer", out ptrOff))
+            && TryReadPointer(_exeBase + ptrOff, out long fake))
+            yield return fake;
+    }
+
+    private bool HasChildren(long inst) =>
+        _offsets.TryResolve("Instance.ChildrenStart", out long co) && TryReadPointer(inst + co, out long container) && container != 0
+        && TryReadPointer(container, out long begin) && _offsets.TryResolve("Instance.ChildrenEnd", out long eo)
+        && TryReadPointer(container + eo, out long end) && end > begin;
 
     /// <summary>Workspace: DataModel → pointer di DataModel.Workspace (offset dump nyata).</summary>
     public long ReadWorkspace()

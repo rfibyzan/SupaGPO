@@ -20,5 +20,17 @@
                 <TextBlock Text="{Binding Status}" Classes="caps" />
             </StackPanel>
         </Border>
+
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Fruit spawn notifier" Classes="h2" />
+                <CheckBox Content="Post fruit spawns to the webhook" IsChecked="{Binding FruitSpawnNotifier}" />
+                <Border Classes="strip">
+                    <TextBlock Text="{Binding FruitSpawnStatus}" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Classes="caps" TextWrapping="Wrap"
+                           Text="Uses your Discord webhook while this app is open, also when fishing is stopped. Needs a game notification that names the fruit, such as &quot;Mera has spawned at Shell Town&quot;. Notices already on screen when it starts are skipped, and the same fruit at the same place is posted once per 5 minutes." />
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

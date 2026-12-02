@@ -14,6 +14,7 @@ using SupaGPO.Core.Visual;
 using SupaGPO.Core.Process;
 using SupaGPO.Core.Net;
 using SupaGPO.Core.Offsets;
+using SupaGPO.Core.Fruit;
 
 namespace SupaGPO.Presentation;
 
@@ -37,6 +38,9 @@ public sealed class RuntimeHost : IDisposable
     private HotkeyService _hotkey;
     private readonly Timer _hotkeyTimer;
     private readonly Timer _attachTimer;
+    private readonly Timer _fruitTimer;
+    private readonly FruitSpawnNotifier _fruitNotifier;
+    private int _fruitPolling;
 
     public AppSettings Settings { get; }
     public ProcessAttacher Attacher => _attacher;
@@ -93,15 +97,34 @@ public sealed class RuntimeHost : IDisposable
         var debug = new ReelDebugDumper(Path.Combine(settingsDir, "debug"));
         _settingsDir = settingsDir;
         var walker = new RouteWalker(_input, CharacterPosition, () => _characterReader.CameraLook);
-        var craftMenu = new GuiCraftMenu(_characterReader.Instances, () => _characterReader.LocalPlayer,
-            () => _screen.GetClientRect(ProcessId), () => GuiInsetY);
+        var fishingUi = new FishingUiReader(_characterReader.Instances, LocalPlayerForReel);
+        var baitGui = new FishingBaitGui(_characterReader.Instances, LocalPlayerForReel);
+        _camera = new CameraAligner(new InputCameraMouse(_input), ReadCameraPose);
+        var baitSelector = new FishingBaitSelector(() => baitGui.Read(Settings.Fishing.Bait), new GuiClicker(_input));
+        _baitShop = new BaitShopGui(_characterReader.Instances, LocalPlayerForReel, baitGui);
+        var fishSeller = new FishSellerGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui);
         var craft = new LegendaryCraftRunner(_input, walker, CharacterPosition, () => _characterReader.Character,
-            () => _screen.GetClientRect(ProcessId), craftMenu);
+            () => _screen.GetClientRect(ProcessId),
+            new SenCraftGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui, fishSeller), new GuiClicker(_input));
+        var commonRefill = new CommonBaitRefill(_baitShop,
+            _input, new GuiClicker(_input),
+            () => new RefillPolicy(Settings.Fishing.RefillWhen, Settings.Fishing.RefillThreshold, Settings.Fishing.RefillEvery,
+                Settings.Fishing.RefillFillToMax, Settings.Fishing.RefillAmount),
+            () => _macro.Minigames);
         _macro = new GpoFishingMacro(_input, _screen, () => Settings.Fishing,
             () => (uint)Math.Max(0, ProcessId), () => Environment.TickCount64,
             autoThread: true, debug: debug,
             characterReader: _characterReader, navigator: _navigator,
-            craft: craft, craftRoute: LoadCraftRoute, setup: () => Settings.FishingSetup);
+            craft: craft, craftRoute: LoadCraftRoute, setup: () => Settings.FishingSetup,
+            fishingUi: fishingUi.Read, baitSelector: baitSelector, commonRefill: commonRefill,
+            rodEquipped: RodEquipped, spotWalker: walker, position: CharacterPosition,
+            baitVendors: new BaitVendorLocator(_characterReader.Instances, _reader.ReadWorkspace, () => Environment.TickCount64),
+            fishSell: new FishSellRunner(fishSeller,
+                _input, new GuiClicker(_input),
+                () => new FishSellPolicy(Settings.Fishing.AutoSellFish, Settings.Fishing.SellEveryCatches),
+                () => _macro.Minigames),
+            fishBuyer: new FishBuyerLocator(_characterReader.Instances, _reader.ReadWorkspace),
+            camera: _camera);
         _macro.StatusChanged += () =>
         {
             double v = _macro.Phase == FishingPhase.Reel ? _macro.LastProgress * 100 : -1;
@@ -116,11 +139,89 @@ public sealed class RuntimeHost : IDisposable
         AttachRoblox();
 
         _attachTimer = new Timer(_ => TryAutoAttach(), null, 2000, 2000);
+
+        _fruitNotifier = new FruitSpawnNotifier(_characterReader.Instances, () => _characterReader.LocalPlayer);
+        _fruitTimer = new Timer(_ => PollFruitSpawns(), null, 3000, 2000);
+    }
+
+    private BaitShopGui? _baitShop;
+    private CameraAligner _camera = null!;
+
+    private CameraPose? ReadCameraPose()
+    {
+        _characterReader.Refresh();
+        return _characterReader.CameraPose;
+    }
+    private string _baitInfo = "";
+    private long _baitInfoAt;
+
+    /// <summary>"Peli 12,663 · Common 281 · Legendary 279", refreshed every 2 s (empty when Roblox is not readable).</summary>
+    public string BaitInfoText
+    {
+        get
+        {
+            long now = Environment.TickCount64;
+            if (now - _baitInfoAt < 2000 || _baitShop is null) return _baitInfo;
+            _baitInfoAt = now;
+            try
+            {
+                if (!IsAttached) return _baitInfo = "Roblox not attached.";
+                int? peli = _baitShop.Peli(), common = _baitShop.CommonCount(), legendary = _baitShop.LegendaryCount();
+                string Fmt(int? v) => v is int n ? n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "?";
+                _baitInfo = $"Peli {Fmt(peli)} · Common bait {Fmt(common)}/300 · Legendary bait {Fmt(legendary)}/300"
+                    + (common is null ? " (bait counts show while the rod is held)" : "");
+            }
+            catch (Exception ex) { _baitInfo = $"Bait info unavailable: {ex.Message}"; }
+            return _baitInfo;
+        }
+    }
+
+    private long _reelPlayerCheckedAt;
+
+    /// <summary>LocalPlayer for the fishing UI reader; re-resolved every 2 s so a rejoin is picked up.</summary>
+    private long LocalPlayerForReel()
+    {
+        long now = Environment.TickCount64;
+        if (_characterReader.LocalPlayer == 0 || now - _reelPlayerCheckedAt > 2000)
+        {
+            _reelPlayerCheckedAt = now;
+            _characterReader.Refresh();
+        }
+        return _characterReader.LocalPlayer;
+    }
+
+    /// <summary>True when the character holds a Tool whose name contains "Rod"; null when the character cannot be read.</summary>
+    private bool? RodEquipped()
+    {
+        if (LocalPlayerForReel() == 0) return null;
+        long character = _characterReader.Character;
+        if (character == 0) return null;
+        var inst = _characterReader.Instances;
+        return inst.GetChildren(character).Any(c => inst.GetClassName(c) == "Tool"
+            && inst.GetName(c).Contains("Rod", StringComparison.OrdinalIgnoreCase));
     }
 
     private void MigratePrefs()
     {
-        if (Settings.PrefsVersion >= 1) return;
+        if (Settings.PrefsVersion < 1) MigratePrefsV1();
+        if (Settings.PrefsVersion < 2)
+        {
+            // Original engine: 350 ms cast hold, 17-second bite watchdog.
+            Settings.Fishing = Settings.Fishing with { CastClickMs = 350, BiteTimeoutSec = 17 };
+            Settings.PrefsVersion = 2;
+            AppLog.Line("Preferences migrated (cast 350 ms, bite watchdog 17 s).");
+        }
+        if (Settings.PrefsVersion < 3)
+        {
+            // The original maps GUI AbsolutePosition straight to client pixels (no top-bar inset).
+            Settings.Fishing = Settings.Fishing with { GuiInsetY = 0 };
+            Settings.PrefsVersion = 3;
+            AppLog.Line("Preferences migrated (GUI inset 0).");
+        }
+    }
+
+    private void MigratePrefsV1()
+    {
         if (Settings.General.MacroHotkey == "F1")
             Settings.General = Settings.General with { MacroHotkey = "F3" };
         if (Settings.Fishing.EquipOnStart)
@@ -266,6 +367,16 @@ public sealed class RuntimeHost : IDisposable
     }
 
     /// <summary>Saves the current position, facing, camera look and cursor as the fishing spot.</summary>
+    /// <summary>Forgets the saved fishing spot: fishing then casts where the character stands.</summary>
+    public string RemoveFishingSetup()
+    {
+        if (_macro.Running) return "Stop fishing before removing the fishing spot.";
+        if (Settings.FishingSetup is null) return "No fishing spot saved.";
+        Settings.FishingSetup = null;
+        AppLog.Line("Fishing spot removed.");
+        return "Fishing spot removed. Fishing will cast where you stand (Auto Craft needs a saved spot).";
+    }
+
     public string SaveFishingSetup()
     {
         if (!IsAttached) return "Roblox not attached.";
@@ -277,8 +388,13 @@ public sealed class RuntimeHost : IDisposable
         double u = (cur.X - c.X) / (double)c.W, v = (cur.Y - c.Y) / (double)c.H;
         if (u is < 0 or > 1 || v is < 0 or > 1) return "Move cursor over your fishing cast position (inside the Roblox window).";
         var look = _characterReader.CharacterLook ?? cam;
-        Settings.FishingSetup = new FishingSetup(p.X, p.Y, p.Z, look.X, look.Z, cam.X, cam.Z, u, v, DateTime.UtcNow);
-        string msg = $"Fishing spot saved at ({p.X:0.0}, {p.Y:0.0}, {p.Z:0.0}), cursor {u:P0}/{v:P0}.";
+        var pose = _characterReader.CameraPose;
+        Settings.FishingSetup = new FishingSetup(p.X, p.Y, p.Z, look.X, look.Z, cam.X, cam.Z, u, v, DateTime.UtcNow,
+            _characterReader.CameraLook3?.Y, pose?.Distance);
+        string msg = $"Fishing spot saved at ({p.X:0.0}, {p.Y:0.0}, {p.Z:0.0}), cursor {u:P0}/{v:P0}";
+        msg += pose is { } cp
+            ? $", camera tilt {cp.Pitch * 180 / Math.PI:0}° zoom {cp.Distance:0.0} studs."
+            : ". Camera tilt/zoom could not be read (only its direction is restored).";
         if (LoadCraftRoute() is { } route && route.ValidateFishingSpot(new((float)p.X, (float)p.Y, (float)p.Z)) is { } warn)
             msg += " Auto Craft: " + warn + ".";
         AppLog.Line(msg);
@@ -302,13 +418,44 @@ public sealed class RuntimeHost : IDisposable
         _characterReader.Refresh();
         long lp = _characterReader.LocalPlayer;
         if (lp == 0) return "LocalPlayer not found (check offsets).";
-        string text = GuiTreeDumper.Dump(_characterReader.Instances, lp);
         string dir = Path.Combine(_settingsDir, "debug");
         Directory.CreateDirectory(dir);
-        string path = Path.Combine(dir, $"gui-dump-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
-        File.WriteAllText(path, text);
+        string stamp = $"{DateTime.Now:yyyyMMdd-HHmmss}";
+        // Short dump of the GUIs the macro reads; the full (8000-node) tree goes to a separate file.
+        string path = Path.Combine(dir, $"gui-dump-{stamp}.txt");
+        File.WriteAllText(path, GuiTreeDumper.DumpFocused(_characterReader.Instances, lp));
+        File.WriteAllText(Path.Combine(dir, $"gui-dump-full-{stamp}.txt"), GuiTreeDumper.Dump(_characterReader.Instances, lp));
         AppLog.Line($"GUI dump written: {path}");
         return $"GUI dump written: {path}";
+    }
+
+    /// <summary>
+    /// Focuses Roblox and turns/zooms the camera back to the saved fishing spot's, the same step the
+    /// macro runs before each cast.
+    /// </summary>
+    public async Task<string> RestoreCameraNowAsync()
+    {
+        if (!IsAttached) return "Roblox not attached.";
+        if (_macro.Running) return "Stop fishing first (the macro restores the camera before casting).";
+        if (Settings.FishingSetup is not { } s) return "Save a fishing spot first.";
+        if (_screen.GetClientRect(ProcessId) is not PixelRect c || c.W <= 0 || c.H <= 0) return "Roblox window not found.";
+        if (!_input.TryFocusWindow(_screen.Handle, (uint)ProcessId)) return "Could not focus the Roblox window.";
+        int x = c.X + (int)Math.Round(s.CursorU * c.W), y = c.Y + (int)Math.Round(s.CursorV * c.H);
+        return await Task.Run(async () =>
+        {
+            await Task.Delay(300); // let Roblox take focus before the right-drag
+            _camera.Reset();
+            var target = s.CameraTarget();
+            for (int i = 0; i < 200; i++)
+            {
+                var state = _camera.Step(target, x, y);
+                if (state != CameraAlignState.Working) break;
+                await Task.Delay(CameraAligner.SettleMs);
+            }
+            string note = target.Pitch is null ? " (spot saved without tilt/zoom: save it again to restore them)" : "";
+            AppLog.Line($"Camera restore test: {_camera.Status}");
+            return _camera.Status + note;
+        });
     }
 
     public async Task TestBaitRefillAsync()
@@ -367,6 +514,66 @@ public sealed class RuntimeHost : IDisposable
         _navigator.ReleaseAll();
     }
 
+    /// <summary>Last fruit spawn notifier result, shown in the Webhook tab.</summary>
+    public string FruitSpawnStatus { get; private set; } = "Fruit spawn notifier is off.";
+
+    /// <summary>
+    /// Original FruitSpawnNotifier: while this app is open, posts each named fruit spawn notice
+    /// to the user's webhook. Runs independently of the fishing macro.
+    /// </summary>
+    private void PollFruitSpawns()
+    {
+        if (Interlocked.Exchange(ref _fruitPolling, 1) == 1) return;
+        try
+        {
+            if (!Settings.Loot.FruitSpawnNotifier) { FruitSpawnStatus = "Fruit spawn notifier is off."; return; }
+            if (!IsAttached) { FruitSpawnStatus = "Waiting for Roblox."; return; }
+            // The macro thread refreshes the character reader while fishing; refresh it here otherwise.
+            if (!_macro.Running || _characterReader.LocalPlayer == 0) _characterReader.Refresh();
+            if (_characterReader.LocalPlayer == 0) { FruitSpawnStatus = "Waiting for local player."; return; }
+
+            var spawns = _fruitNotifier.Poll(Environment.TickCount64);
+            if (spawns.Count == 0)
+            {
+                if (!FruitSpawnStatus.StartsWith("Last:", StringComparison.Ordinal)) FruitSpawnStatus = "Watching spawn notifications.";
+                return;
+            }
+
+            string url = Settings.Webhook.WebhookUrl;
+            foreach (var spawn in spawns)
+            {
+                AppLog.Line($"Fruit spawned: {spawn}");
+                FruitSpawnStatus = $"Last: {spawn} ({DateTime.Now:t})";
+                if (!WebhookDispatcher.IsDiscordWebhookUrl(url)) continue;
+                var embed = new DiscordEmbed($"Fruit spawned: {spawn.Fruit}",
+                    spawn.Location is null ? spawn.Text : $"Location: {spawn.Location}",
+                    color: 0xF5A623, timestamp: DateTime.UtcNow.ToString("o"));
+                _ = SendFruitWebhookAsync(url, embed);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Line($"Fruit spawn notifier error: {ex.Message}");
+        }
+        finally
+        {
+            Volatile.Write(ref _fruitPolling, 0);
+        }
+    }
+
+    private async Task SendFruitWebhookAsync(string url, DiscordEmbed embed)
+    {
+        try
+        {
+            bool ok = await _webhook.SendPayloadAsync(url, new DiscordWebhookPayload("", [embed]));
+            if (!ok) AppLog.Line("Fruit spawn webhook rejected.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Line($"Fruit spawn webhook failed: {ex.Message}");
+        }
+    }
+
     private void PollHotkey()
     {
         if (HotkeyCaptureActive) { _hotkeyWasDown = _hotkey.IsHotkeyPressed(); return; }
@@ -386,6 +593,7 @@ public sealed class RuntimeHost : IDisposable
 
     public void Dispose()
     {
+        _fruitTimer.Dispose();
         _attachTimer.Dispose();
         _hotkeyTimer.Dispose();
         _macro.Stop();

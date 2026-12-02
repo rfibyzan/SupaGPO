@@ -24,6 +24,7 @@ public sealed class FakeInput : IInput
     public void ReleaseAllKeys() { foreach (var vk in HeldKeys.ToArray()) KeyUp(vk); }
     public bool IsKeyHeld(ushort virtualKey) => HeldKeys.Contains(virtualKey);
     public void MoveCursor(int screenX, int screenY) => Calls.Add($"MoveCursor{screenX},{screenY}");
+    public void Wheel(int delta) => Calls.Add($"Wheel{delta}");
 }
 
 public sealed class FakeSensors : IFishingSensors
