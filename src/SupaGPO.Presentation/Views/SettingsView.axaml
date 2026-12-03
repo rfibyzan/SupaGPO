@@ -1,0 +1,9 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
+             x:DataType="vm:SettingsViewModel"
+             x:Class="SupaGPO.Presentation.Views.SettingsView">
+  <Border Classes="card">
+    <TextBlock Text="Settings" Classes="h-section" />
+  </Border>
+</UserControl>

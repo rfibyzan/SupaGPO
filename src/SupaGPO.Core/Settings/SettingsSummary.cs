@@ -7,13 +7,19 @@ namespace SupaGPO.Core.Settings;
 public static class SettingsSummary
 {
     public static string Refill(FishingSettings s) => s.RefillWhen == RefillTrigger.EveryCatches
-        ? $"Buys at the vendor every {Math.Max(1, s.RefillEvery)} catches"
+        ? $"Buys at the vendor {Every(s.RefillEvery, lower: true)}"
         : $"Buys at the vendor when {s.RefillThreshold} or fewer are left";
 
-    public static string Sell(FishingSettings s) =>
-        $"Every {Math.Max(1, s.SellEveryCatches)} catches · Legendary fish are kept";
+    public static string Sell(FishingSettings s) => $"{Every(s.SellEveryCatches)} · Legendary fish are kept";
 
-    public static string Craft(FishingSettings s) => $"Every {Math.Max(1, s.CraftEvery)} catches at Blacksmith Sen";
+    public static string Craft(FishingSettings s) => $"{Every(s.CraftEvery)} at Blacksmith Sen";
+
+    /// <summary>"Every 25 catches", or "After every catch" when n is 1 (or less).</summary>
+    private static string Every(int n, bool lower = false)
+    {
+        string text = n <= 1 ? "After every catch" : $"Every {n} catches";
+        return lower ? char.ToLowerInvariant(text[0]) + text[1..] : text;
+    }
 
     /// <summary>"Bottom center, 24 px from the edge" for a standard position, "Top right, moved" after a drag.</summary>
     public static string OverlayPosition(OverlayPlacement p)

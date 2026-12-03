@@ -1,0 +1,9 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
+             x:DataType="vm:AutomationViewModel"
+             x:Class="SupaGPO.Presentation.Views.AutomationView">
+  <Border Classes="card">
+    <TextBlock Text="Automation" Classes="h-section" />
+  </Border>
+</UserControl>

@@ -152,29 +152,50 @@ public sealed class RuntimeHost : IDisposable
         _characterReader.Refresh();
         return _characterReader.CameraPose;
     }
-    private string _baitInfo = "";
-    private long _baitInfoAt;
+    private (int? Peli, int? Common, int? Legendary) _baitCounts;
+    private long _baitCountsAt = long.MinValue;
+    private readonly object _baitCountsLock = new();
 
-    /// <summary>"Peli 12,663 · Common 281 · Legendary 279", refreshed every 2 s (empty when Roblox is not readable).</summary>
+    /// <summary>Peli and bait counts read from the game, cached 2 s; null where unreadable (bait counts need the rod held).</summary>
+    public (int? Peli, int? Common, int? Legendary) BaitCounts
+    {
+        get
+        {
+            lock (_baitCountsLock)
+            {
+                long now = Environment.TickCount64;
+                if (now - _baitCountsAt < 2000 || _baitShop is null) return _baitCounts;
+                _baitCountsAt = now;
+                try
+                {
+                    _baitCounts = IsAttached ? (_baitShop.Peli(), _baitShop.CommonCount(), _baitShop.LegendaryCount()) : default;
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Line($"Bait counts unavailable: {ex.Message}");
+                    _baitCounts = default;
+                }
+                return _baitCounts;
+            }
+        }
+    }
+
+    /// <summary>"Peli 12,663 · Common bait 281/300 · Legendary bait 279/300".</summary>
     public string BaitInfoText
     {
         get
         {
-            long now = Environment.TickCount64;
-            if (now - _baitInfoAt < 2000 || _baitShop is null) return _baitInfo;
-            _baitInfoAt = now;
-            try
-            {
-                if (!IsAttached) return _baitInfo = "Roblox not attached.";
-                int? peli = _baitShop.Peli(), common = _baitShop.CommonCount(), legendary = _baitShop.LegendaryCount();
-                string Fmt(int? v) => v is int n ? n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "?";
-                _baitInfo = $"Peli {Fmt(peli)} · Common bait {Fmt(common)}/300 · Legendary bait {Fmt(legendary)}/300"
-                    + (common is null ? " (bait counts show while the rod is held)" : "");
-            }
-            catch (Exception ex) { _baitInfo = $"Bait info unavailable: {ex.Message}"; }
-            return _baitInfo;
+            if (!IsAttached) return "Roblox not attached.";
+            var (peli, common, legendary) = BaitCounts;
+            string Fmt(int? v) => v is int n ? n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "?";
+            return $"Peli {Fmt(peli)} · Common bait {Fmt(common)}/300 · Legendary bait {Fmt(legendary)}/300"
+                + (common is null ? " (bait counts show while the rod is held)" : "");
         }
     }
+
+    /// <summary>Asks the app to open the overlay's drag-to-place mode.</summary>
+    public event Action? OverlayAdjustRequested;
+    public void RequestOverlayAdjust() => OverlayAdjustRequested?.Invoke();
 
     private long _reelPlayerCheckedAt;
 
@@ -290,6 +311,14 @@ public sealed class RuntimeHost : IDisposable
                 : $"WARNING: Roblox version changed - update offsets! (offsets target {_offsets.RobloxVersion}, Roblox is {live})";
         }
     }
+
+    /// <summary>Running Roblox version, null when not attached or unreadable.</summary>
+    public string? RobloxVersion => IsAttached && _reader.GetRobloxVersion() is { Length: > 0 } v ? v : null;
+
+    /// <summary>True/false when the offsets' target version is known and compared; null otherwise.</summary>
+    public bool? OffsetsMatch => RobloxVersion is { } live && _offsets.HasVersionInfo ? _offsets.MatchesRobloxVersion(live) : null;
+
+    public int OffsetsCount => _offsets.Count;
 
     public void DetachRoblox() => _reader.Detach();
 

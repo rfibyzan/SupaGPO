@@ -24,6 +24,15 @@ public class SettingsSummaryTests
         SettingsSummary.Craft(new FishingSettings(CraftEvery: 50)));
 
     [Fact]
+    public void EveryOneCatch_ReadsAfterEveryCatch()
+    {
+        Assert.Equal("After every catch at Blacksmith Sen", SettingsSummary.Craft(new FishingSettings(CraftEvery: 1)));
+        Assert.Equal("After every catch · Legendary fish are kept", SettingsSummary.Sell(new FishingSettings(SellEveryCatches: 1)));
+        Assert.Equal("Buys at the vendor after every catch",
+            SettingsSummary.Refill(new FishingSettings(RefillWhen: RefillTrigger.EveryCatches, RefillEvery: 1)));
+    }
+
+    [Fact]
     public void Overlay_Default() => Assert.Equal("Bottom center, 24 px from the edge",
         SettingsSummary.OverlayPosition(OverlayPlacement.Default));
 

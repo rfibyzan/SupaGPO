@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
+             x:DataType="vm:HomeViewModel"
+             x:Class="SupaGPO.Presentation.Views.HomeView">
+
+  <Grid ColumnDefinitions="*,16,300">
+    <!-- ===== Left: session + automations ===== -->
+    <StackPanel Spacing="16">
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Fishing" Classes="h-section" />
+              <TextBlock Text="{Binding Subtitle}" Classes="desc" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="badge" Classes.success="{Binding Running}" VerticalAlignment="Top">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse />
+                <TextBlock Text="{Binding RunText}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Classes="primary" Command="{Binding ToggleCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{DynamicResource Sh.PrimaryFg}"
+                           VerticalAlignment="Center" IsVisible="{Binding Running}" />
+                <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="{DynamicResource Sh.PrimaryFg}" VerticalAlignment="Center"
+                      IsVisible="{Binding !Running}" />
+                <TextBlock Text="{Binding ToggleText}" FontSize="14" FontWeight="SemiBold" />
+              </StackPanel>
+            </Button>
+            <Border Classes="kbd">
+              <TextBlock Text="{Binding Hotkey}" />
+            </Border>
+            <TextBlock Text="Start or stop from inside Roblox" Classes="hint" FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,12,*,12,*">
+            <Border Classes="surface">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Session" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+                <TextBlock Text="{Binding SessionTime}" Classes="stat" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="surface">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Catches" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+                <TextBlock Text="{Binding Catches}" Classes="stat" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Classes="surface">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding BaitLabel}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+                <TextBlock Text="{Binding BaitValue}" Classes="stat" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding StatusText}" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding ProgressText}" FontWeight="SemiBold"
+                         IsVisible="{Binding ShowProgress}" />
+            </Grid>
+            <ProgressBar Value="{Binding Progress}" Maximum="100" Height="6" MinHeight="6" CornerRadius="3"
+                         IsVisible="{Binding ShowProgress}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20,16,20,8">
+        <StackPanel>
+          <TextBlock Text="Automations" Classes="h-section" Margin="0,0,0,8" />
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="Refill Common bait" Classes="strong" />
+                <TextBlock Text="{Binding RefillText}" Classes="desc" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoRefillBait}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="Sell fish" Classes="strong" />
+                <TextBlock Text="{Binding SellText}" Classes="desc" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSellFish}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="Auto Craft Legendary bait" Classes="strong" />
+                <TextBlock Text="{Binding CraftText}" Classes="desc" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCraft}" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ===== Right: setup + overlay ===== -->
+    <StackPanel Grid.Column="2" Spacing="16">
+      <Border Classes="card">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Text="Setup" Classes="h-section" />
+            <TextBlock Grid.Column="1" Text="{Binding SetupSummary}" Classes="desc" VerticalAlignment="Center" />
+          </Grid>
+
+          <Border Classes="row">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Panel>
+                <Border Classes="status-ok" IsVisible="{Binding RobloxReady}">
+                  <Path Data="M0,3.5 L3.2,6.7 L9,0.5" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border Classes="status-todo" IsVisible="{Binding !RobloxReady}"><TextBlock Text="!" /></Border>
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="2" Margin="10,0">
+                <TextBlock Text="Roblox connected" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding RobloxDetail}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="sm" Content="Attach" Command="{Binding AttachCommand}"
+                      IsVisible="{Binding !RobloxReady}" />
+            </Grid>
+          </Border>
+
+          <Border Classes="row">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Panel>
+                <Border Classes="status-ok" IsVisible="{Binding OffsetsReady}">
+                  <Path Data="M0,3.5 L3.2,6.7 L9,0.5" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border Classes="status-todo" IsVisible="{Binding !OffsetsReady}"><TextBlock Text="!" /></Border>
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="2" Margin="10,0">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="Offsets up to date" FontWeight="SemiBold" />
+                  <Button Classes="help"
+                          ToolTip.Tip="Offsets tell SupaGPO where Roblox keeps the game's data. Roblox updates move it: update the offsets after every Roblox update." />
+                </StackPanel>
+                <TextBlock Text="{Binding OffsetsDetail}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="sm" Content="Update" Command="{Binding UpdateOffsetsCommand}"
+                      IsVisible="{Binding CanUpdateOffsets}" />
+            </Grid>
+          </Border>
+
+          <Border Classes="row">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Panel>
+                <Border Classes="status-ok" IsVisible="{Binding SpotSaved}">
+                  <Path Data="M0,3.5 L3.2,6.7 L9,0.5" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border Classes="status-todo" IsVisible="{Binding !SpotSaved}"><TextBlock Text="!" /></Border>
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="2" Margin="10,0">
+                <TextBlock Text="{Binding SpotTitle}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding SpotDetail}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+              </StackPanel>
+              <Button Grid.Column="2" Content="{Binding SpotButtonText}" Command="{Binding SaveSpotCommand}"
+                      Classes="sm" Classes.ghost="{Binding SpotSaved}" />
+            </Grid>
+          </Border>
+
+          <Border BorderBrush="{DynamicResource Sh.Border}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+            <WrapPanel>
+              <TextBlock Text="First time here? The setup steps are in the " Classes="hint" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="ghost" Padding="0" MinHeight="0" Command="{Binding OpenReadmeCommand}" Cursor="Hand">
+                  <TextBlock Text="README" FontSize="12" FontWeight="SemiBold" TextDecorations="Underline" />
+                </Button>
+                <TextBlock Text="." Classes="hint" VerticalAlignment="Center" />
+              </StackPanel>
+            </WrapPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Overlay" Classes="h-section" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowOverlay}" />
+          </Grid>
+          <TextBlock Text="{Binding OverlayText}" Classes="desc" />
+          <Button Content="Change position" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Command="{Binding ChangeOverlayPositionCommand}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

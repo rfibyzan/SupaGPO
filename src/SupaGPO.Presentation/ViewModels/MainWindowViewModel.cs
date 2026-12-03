@@ -1,19 +1,19 @@
 namespace SupaGPO.Presentation.ViewModels;
 
 /// <summary>
-/// Shell utama meniru Grand Piece.exe: tab Halloween / Fishing / Webhooks + strip status
-/// koneksi. Timer UI memanggil <see cref="RefreshCurrent"/> ~4 Hz agar status realtime.
+/// Window shell: brand, Roblox connection badge and the four tabs (Home, Automation, Webhooks, Settings).
+/// The UI timer calls <see cref="RefreshCurrent"/> about 4 times a second.
 /// </summary>
 public class MainWindowViewModel : ObservableObject
 {
-    private int _selectedTabIndex = 1; // buka di tab Fishing
+    private int _selectedTabIndex;
 
     public List<TabViewModel> Tabs { get; } = new()
     {
-        new("Halloween", new PlaceholderViewModel("Halloween",
-            "Seasonal event automation — coming soon.")),
-        new("Fishing", new FishingViewModel()),
+        new("Home", new HomeViewModel()),
+        new("Automation", new AutomationViewModel()),
         new("Webhooks", new WebhookViewModel()),
+        new("Settings", new SettingsViewModel()),
     };
 
     public int SelectedTabIndex
@@ -21,32 +21,31 @@ public class MainWindowViewModel : ObservableObject
         get => _selectedTabIndex;
         set
         {
-            Set(ref _selectedTabIndex, Math.Clamp(value, 0, Tabs.Count - 1));
-            OnPropertyChanged(nameof(HeaderTitle));
-            OnPropertyChanged(nameof(CurrentContent));
+            if (Set(ref _selectedTabIndex, Math.Clamp(value, 0, Tabs.Count - 1)))
+                OnPropertyChanged(nameof(CurrentContent));
         }
     }
 
-    public string HeaderTitle => Tabs.Count > 0 ? Tabs[SelectedTabIndex].Title : "";
+    public IPageViewModel CurrentContent => Tabs[SelectedTabIndex].Content;
 
-    public IPageViewModel CurrentContent => Tabs.Count > 0 ? Tabs[SelectedTabIndex].Content : Tabs[0].Content;
+    private static RuntimeHost Host => App.Host;
 
-    public bool ShowHeader => true;
+    public bool IsConnected => Host.IsAttached && Host.OffsetsMatch != false;
+    public bool IsOutdated => Host.IsAttached && Host.OffsetsMatch == false;
+    public bool IsOffline => !Host.IsAttached;
 
-    public bool IsAttached => App.Host.IsAttached;
+    public string ConnectionText => IsOffline ? "Roblox not running" : IsOutdated ? "Update offsets" : "Connected";
 
-    public string ConnectionText => App.Host.IsAttached
-        ? $"Roblox: attached (PID {App.Host.ProcessId}) — {App.Host.VersionStatus.Replace("Version check: ", "")}"
-        : "Roblox: not running — launch Grand Piece Online, then press Attach";
-
-    public string RunStateText => App.Host.Macro.Running ? "Running" : "Stopped";
+    /// <summary>"· Roblox version-a6be0dc9" (shortened), shown after "Connected"; empty otherwise.</summary>
+    public string ConnectionDetail => IsConnected && Host.RobloxVersion is { } v ? $"· Roblox {(v.Length > 16 ? v[..16] : v)}" : "";
 
     public void RefreshCurrent()
     {
-        OnPropertyChanged(nameof(IsAttached));
+        OnPropertyChanged(nameof(IsConnected));
+        OnPropertyChanged(nameof(IsOutdated));
+        OnPropertyChanged(nameof(IsOffline));
         OnPropertyChanged(nameof(ConnectionText));
-        OnPropertyChanged(nameof(RunStateText));
-        if (Tabs.Count > 0)
-            Tabs[SelectedTabIndex].Content.Refresh();
+        OnPropertyChanged(nameof(ConnectionDetail));
+        CurrentContent.Refresh();
     }
 }
