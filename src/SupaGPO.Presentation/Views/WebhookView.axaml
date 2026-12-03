@@ -89,7 +89,10 @@
           </Grid>
         </Border>
 
-        <TextBlock Text="PREVIEW" Classes="caps" Margin="0,14,0,6" />
+        <StackPanel Spacing="2" Margin="0,14,0,8">
+          <TextBlock Text="Preview" Classes="strong" FontSize="13" />
+          <TextBlock Text="Sample values. Attach Roblox to see yours." Classes="hint" IsVisible="{Binding PreviewIsSample}" />
+        </StackPanel>
         <!-- Discord-style embed: green accent bar + fields in two columns -->
         <Border CornerRadius="6" Background="#2B2D31" ClipToBounds="True" Classes="preview" IsEnabled="{Binding StatusReport}">
           <Grid ColumnDefinitions="4,*">

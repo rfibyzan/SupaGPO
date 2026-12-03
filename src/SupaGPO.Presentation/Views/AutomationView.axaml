@@ -184,7 +184,7 @@
         </StackPanel>
       </Border>
 
-      <Border Classes="card" Opacity="0.6">
+      <Border Classes="card">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="Buy Legendary bait at the Trading Hub" Classes="title" Foreground="{DynamicResource Sh.FgMuted}"
                      VerticalAlignment="Center" TextWrapping="Wrap" />

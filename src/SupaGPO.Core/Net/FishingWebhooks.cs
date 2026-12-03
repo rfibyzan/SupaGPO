@@ -11,7 +11,7 @@ public sealed record StatusSnapshot(string? Account, int? Peli, int? LegendaryBa
 public static class FishingEmbeds
 {
     public const int Green = 0x22C55E, Gray = 0x71717A;
-    private const string Unknown = "—";
+    private const string Unknown = "n/a";
 
     public static string Duration(TimeSpan t) => $"{(int)t.TotalHours}h {t.Minutes:00}m";
 

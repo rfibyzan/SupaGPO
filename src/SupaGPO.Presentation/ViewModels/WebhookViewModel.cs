@@ -78,6 +78,9 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
         ? FishingEmbeds.StatusReport(_host.StatusNow(), null, Minutes)
         : FishingEmbeds.StatusReport(SampleNow, SamplePrevious, Minutes);
 
+    /// <summary>True while the preview shows sample values (Roblox not attached).</summary>
+    public bool PreviewIsSample => !_host.IsAttached;
+
     private int Minutes => Math.Clamp(W.StatusReportMinutes, FishingWebhookNotifier.MinMinutes, FishingWebhookNotifier.MaxMinutes);
 
     public string Status
@@ -109,5 +112,6 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
         if (now - _previewAt < 2000) return;   // the preview reads the game; once every 2 s is enough
         _previewAt = now;
         OnPropertyChanged(nameof(Preview));
+        OnPropertyChanged(nameof(PreviewIsSample));
     }
 }

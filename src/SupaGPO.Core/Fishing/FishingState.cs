@@ -34,10 +34,10 @@ public static class FishingTexts
     public const string StartingNormalCasting = "Starting normal casting.";
     public const string NormalCasting = "Normal casting.";
     public const string ReelDetected = "Reel detected.";
-    public const string ReelDetectedManualReel = "Reel detected — manual reel.";
+    public const string ReelDetectedManualReel = "Reel detected: manual reel.";
     public const string WaitingBeforeRecast = "Waiting before recast.";
     public const string RuntimeSignalStalled = "Runtime signal stalled; recovery reset applied.";
-    public const string CatchCompleteWaiting = "Catch complete — waiting.";
+    public const string CatchCompleteWaiting = "Catch complete, waiting.";
     public const string LootChestsOpened = "Chests opened.";
     public const string LootFruitsStored = "Fruits stored.";
     public const string LoggerMousePulse = "MousePulse";

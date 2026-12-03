@@ -14,6 +14,28 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        HookHelpButtons();
+    }
+
+    /// <summary>
+    /// A "?" button (class help) shows its tip on click and on keyboard focus too, not only on hover, so the
+    /// explanation is reachable without a mouse.
+    /// </summary>
+    private static void HookHelpButtons()
+    {
+        static bool IsHelp(Avalonia.Controls.Button b) => b.Classes.Contains("help");
+        Avalonia.Controls.Button.ClickEvent.AddClassHandler<Avalonia.Controls.Button>((b, _) =>
+        {
+            if (IsHelp(b)) Avalonia.Controls.ToolTip.SetIsOpen(b, true);
+        });
+        Avalonia.Input.InputElement.GotFocusEvent.AddClassHandler<Avalonia.Controls.Button>((b, e) =>
+        {
+            if (IsHelp(b) && e.NavigationMethod == Avalonia.Input.NavigationMethod.Tab) Avalonia.Controls.ToolTip.SetIsOpen(b, true);
+        });
+        Avalonia.Input.InputElement.LostFocusEvent.AddClassHandler<Avalonia.Controls.Button>((b, _) =>
+        {
+            if (IsHelp(b)) Avalonia.Controls.ToolTip.SetIsOpen(b, false);
+        });
     }
 
     public override void OnFrameworkInitializationCompleted()

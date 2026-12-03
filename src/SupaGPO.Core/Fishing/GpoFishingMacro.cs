@@ -258,7 +258,7 @@ public sealed class GpoFishingMacro
                 if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
                 Phase = FishingPhase.Idle;
             }
-            SetStatus("Paused — focus the Roblox window (hover your fishing spot)");
+            SetStatus("Paused: focus the Roblox window (hover your fishing spot)");
             return 400;
         }
 
@@ -443,7 +443,7 @@ public sealed class GpoFishingMacro
                     Enter(FishingPhase.CastDown, now);
                     return 100;
                 }
-                SetStatus("Minigame done — recasting soon");
+                SetStatus("Minigame done, recasting soon");
                 return 200;
 
             case FishingPhase.Refill:

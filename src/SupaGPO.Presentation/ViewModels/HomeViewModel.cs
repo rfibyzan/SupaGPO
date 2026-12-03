@@ -72,7 +72,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     public string Catches => _host.Macro.Minigames.ToString("N0", CultureInfo.InvariantCulture);
 
     public string BaitLabel => _host.BaitTile().Label;
-    public string BaitValue => _host.BaitTile().Count is int n ? $"{n} / 300" : "—";
+    public string BaitValue => _host.BaitTile().Count is int n ? $"{n} / 300" : "n/a";
 
     public bool ShowProgress => Running && _host.Macro.Phase == FishingPhase.Reel;
     public double Progress => Math.Clamp(_host.Macro.LastProgress * 100, 0, 100);

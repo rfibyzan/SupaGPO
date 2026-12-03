@@ -17,6 +17,12 @@
 
 
   <ItemGroup>
+    <!-- Finger Paint (SIL OFL 1.1, license next to it): the display font for titles and big numbers -->
+    <AvaloniaResource Include="Assets\Fonts\FingerPaint-Regular.ttf" />
+    <None Include="Assets\Fonts\FingerPaint-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SupaGPO.Core\SupaGPO.Core.csproj" />
   </ItemGroup>
 

@@ -26,10 +26,10 @@ public class FishingWebhooksTests
     }
 
     [Fact]
-    public void Report_Unknowns_ShowDash_AndNoDelta()
+    public void Report_Unknowns_ShowNa_AndNoDelta()
     {
         var e = FishingEmbeds.StatusReport(new StatusSnapshot(null, null, null, 5, TimeSpan.FromMinutes(5)), null, 5);
-        Assert.Equal(new[] { "—", "—", "—", "5 this session" }, e.Fields!.Select(f => f.Value));
+        Assert.Equal(new[] { "n/a", "n/a", "n/a", "5 this session" }, e.Fields!.Select(f => f.Value));
         Assert.Equal("Fishing status · 0h 05m", e.Title);
     }
 

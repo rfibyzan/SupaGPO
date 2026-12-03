@@ -166,7 +166,7 @@ public class GpoFishingMacroTests
         input.Foreground = false;
         macro.Start();
         macro.Step(1000);
-        Assert.Equal("Paused — focus the Roblox window (hover your fishing spot)", macro.StatusText);
+        Assert.Equal("Paused: focus the Roblox window (hover your fishing spot)", macro.StatusText);
         Assert.Equal(0, input.DownCount);
         macro.Stop();
     }

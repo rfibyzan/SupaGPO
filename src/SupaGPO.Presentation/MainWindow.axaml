@@ -16,10 +16,10 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Sh.Primary}">
-            <TextBlock Text="S" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Sh.Bg}"
+            <TextBlock Text="S" Classes="display" FontSize="18" Foreground="{DynamicResource Sh.Bg}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="SupaGPO" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="SupaGPO" Classes="display" FontSize="19" VerticalAlignment="Center" />
           <TextBlock Text="Fishing client for Grand Piece Online" Classes="hint" FontSize="13" VerticalAlignment="Center" />
         </StackPanel>
         <Border Grid.Column="1" Classes="badge"

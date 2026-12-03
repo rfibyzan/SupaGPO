@@ -29,7 +29,7 @@
                            VerticalAlignment="Center" IsVisible="{Binding Running}" />
                 <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="{DynamicResource Sh.PrimaryFg}" VerticalAlignment="Center"
                       IsVisible="{Binding !Running}" />
-                <TextBlock Text="{Binding ToggleText}" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ToggleText}" Classes="display" FontSize="16" />
               </StackPanel>
             </Button>
             <Border Classes="kbd">

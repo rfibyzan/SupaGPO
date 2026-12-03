@@ -20,8 +20,14 @@
     <Style Selector="Button.cell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Sh.Input}" />
     </Style>
+    <Style Selector="Button.cell:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.InputHover}" />
+    </Style>
     <Style Selector="Button.cell.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Sh.Primary}" />
+    </Style>
+    <Style Selector="Button.cell:disabled">
+      <Setter Property="Opacity" Value="0.4" />
     </Style>
     <Style Selector="Expander">
       <Setter Property="Background" Value="Transparent" />
@@ -58,7 +64,10 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:AnchorCell">
                     <Button Classes="cell" Classes.selected="{Binding Selected}" Command="{Binding PickCommand}"
-                            ToolTip.Tip="{Binding Name}" />
+                            ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding AccessibleName}">
+                      <!-- the dot marks the current cell by shape as well as color -->
+                      <Ellipse Width="6" Height="6" Fill="{DynamicResource Sh.PrimaryFg}" IsVisible="{Binding Selected}" />
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

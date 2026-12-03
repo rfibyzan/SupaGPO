@@ -4,12 +4,16 @@
              xmlns:v="clr-namespace:SupaGPO.Presentation.Views"
              x:Class="SupaGPO.Presentation.App"
              RequestedThemeVariant="Dark">
-  <!-- shadcn/ui style (zinc, dark): tokens Sh.*, classes card/row/surface/badge/kbd, Button primary/ghost/sm/help.
-       Mockups: docs/superpowers/specs/ui-mockups. The Of* brushes below go once the old views are gone. -->
+  <!-- shadcn/ui style (zinc, dark) with Finger Paint titles: tokens Sh.*, classes card/row/surface/badge/kbd,
+       Button primary/ghost/sm/help.
+       Mockups: docs/superpowers/specs/ui-mockups (07/08 show the Finger Paint version). -->
 
   <Application.Resources>
     <ResourceDictionary>
-      <FontFamily x:Key="Sh.Font">Inter, Segoe UI</FontFamily>
+      <!-- Text: Segoe UI, the Windows UI font (the app is Windows-only). Display: Finger Paint, bundled, for the
+           brand, card titles, big numbers and the Start button: the hand-painted look of Grand Piece Online. -->
+      <FontFamily x:Key="Sh.Font">Segoe UI</FontFamily>
+      <FontFamily x:Key="Sh.Display">avares://SupaGPO.Presentation/Assets/Fonts#Finger Paint</FontFamily>
       <SolidColorBrush x:Key="Sh.Bg" Color="#09090B" />
       <SolidColorBrush x:Key="Sh.Border" Color="#27272A" />
       <SolidColorBrush x:Key="Sh.Muted" Color="#18181B" />
@@ -17,7 +21,7 @@
       <SolidColorBrush x:Key="Sh.InputHover" Color="#52525B" />
       <SolidColorBrush x:Key="Sh.Fg" Color="#FAFAFA" />
       <SolidColorBrush x:Key="Sh.FgMuted" Color="#A1A1AA" />
-      <SolidColorBrush x:Key="Sh.FgSubtle" Color="#71717A" />
+      <SolidColorBrush x:Key="Sh.FgSubtle" Color="#808089" />   <!-- 5.1:1 on Sh.Bg, 4.5:1 on Sh.Muted -->
       <SolidColorBrush x:Key="Sh.Primary" Color="#FAFAFA" />
       <SolidColorBrush x:Key="Sh.PrimaryHover" Color="#E4E4E7" />
       <SolidColorBrush x:Key="Sh.PrimaryFg" Color="#18181B" />
@@ -69,7 +73,10 @@
       <SolidColorBrush x:Key="TextControlForeground" Color="#FAFAFA" />
       <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FAFAFA" />
       <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#71717A" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#808089" />
+      <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#09090B" />
+      <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#27272A" />
+      <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#71717A" />
       <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
 
       <SolidColorBrush x:Key="ComboBoxBackground" Color="#09090B" />
@@ -217,13 +224,20 @@
     </Style>
 
     <!-- ===== Text ===== -->
+    <!-- Finger Paint has one weight: display text stays Normal (a synthesized bold smears the brush strokes) -->
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontFamily" Value="{DynamicResource Sh.Display}" />
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
     <Style Selector="TextBlock.h-section">
-      <Setter Property="FontSize" Value="16" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontFamily" Value="{DynamicResource Sh.Display}" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Normal" />
     </Style>
     <Style Selector="TextBlock.title">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontFamily" Value="{DynamicResource Sh.Display}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="Normal" />
     </Style>
     <Style Selector="TextBlock.desc">
       <Setter Property="FontSize" Value="13" />
@@ -247,14 +261,9 @@
       <Setter Property="Foreground" Value="{DynamicResource Sh.WarnFg}" />
     </Style>
     <Style Selector="TextBlock.stat">
-      <Setter Property="FontSize" Value="20" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="TextBlock.caps">
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
-      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="FontFamily" Value="{DynamicResource Sh.Display}" />
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="Normal" />
     </Style>
 
     <!-- ===== Buttons: default = outline ===== -->
@@ -307,23 +316,41 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
     </Style>
-    <!-- Small "?" that shows its ToolTip.Tip -->
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#52525B" />
+    </Style>
+    <!-- Small "?": its ToolTip.Tip opens on hover, on click and on keyboard focus (App.axaml.cs), and is its name -->
     <Style Selector="Button.help">
-      <Setter Property="Width" Value="16" />
-      <Setter Property="Height" Value="16" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="FontSize" Value="11" />
       <Setter Property="Content" Value="?" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="ToolTip.ShowDelay" Value="100" />
       <Setter Property="Margin" Value="6,0,0,0" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
     </Style>
     <Style Selector="Button.help /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource Sh.Input}" />
       <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+    </Style>
+    <Style Selector="Button.help:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.InputHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <Style Selector="Button.help:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
     </Style>
 
     <!-- ===== Inputs ===== -->
@@ -353,6 +380,13 @@
     </Style>
 
     <!-- ===== Tabs (segmented) ===== -->
+    <!-- The main tabs are announced as tabs, not as a list -->
+    <Style Selector="ListBox.tabs">
+      <Setter Property="AutomationProperties.ControlTypeOverride" Value="Tab" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="AutomationProperties.ControlTypeOverride" Value="TabItem" />
+    </Style>
     <Style Selector="ListBox.tabs, ListBox.segmented">
       <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
       <Setter Property="CornerRadius" Value="9" />

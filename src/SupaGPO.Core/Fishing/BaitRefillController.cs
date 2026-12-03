@@ -104,7 +104,7 @@ public sealed class BaitRefillController
         var s = _settings();
 
         if (_state is RefillState.Idle or RefillState.Finished)
-            return (200, Failed ? "Refill skipped — continuing fishing" : "Refill done — continuing fishing");
+            return (200, Failed ? "Refill skipped, continuing fishing" : "Refill done, continuing fishing");
 
         // Global walk timeout
         if ((_state == RefillState.WalkToSeller || _state == RefillState.WalkBackToSpot) &&
@@ -112,7 +112,7 @@ public sealed class BaitRefillController
         {
             _navigator?.ReleaseAll();
             Fail($"Walk timeout at {_state}");
-            return (100, "Refill skipped — walk timeout, continuing fishing");
+            return (100, "Refill skipped (walk timeout), continuing fishing");
         }
 
         // Per-state timeout for dialog phases
@@ -127,10 +127,10 @@ public sealed class BaitRefillController
         };
         if (limit > 0 && now - _stateSince > limit)
         {
-            if (_state == RefillState.WaitBar) { Finish(); return (100, "Refill done — continuing fishing"); }
+            if (_state == RefillState.WaitBar) { Finish(); return (100, "Refill done, continuing fishing"); }
             _navigator?.ReleaseAll();
             Fail($"Refill timed out at {_state}");
-            return (100, "Refill skipped — dialog not detected, continuing fishing");
+            return (100, "Refill skipped (dialog not detected), continuing fishing");
         }
 
         if (now < _nextAction) return (50, StatusFor());
@@ -163,7 +163,7 @@ public sealed class BaitRefillController
     private (int SleepMs, string Status) StepWalkToSeller(long now, PixelRect client)
     {
         if (_navigator is null || _characterReader is null)
-        { Transition(RefillState.PressE, now, 0); return (0, "Nav not ready — pressing E"); }
+        { Transition(RefillState.PressE, now, 0); return (0, "Nav not ready, pressing E"); }
 
         _navigator.WalkTo(_targetShop.X, _targetShop.Z, arriveRadius: 3.5);
         bool arrived = _navigator.Update(now);
@@ -172,7 +172,7 @@ public sealed class BaitRefillController
         {
             _navigator.ReleaseAll();
             Transition(RefillState.PressE, now, 500); // small delay after arriving
-            return (500, "Arrived at bait shop — pressing E");
+            return (500, "Arrived at bait shop, pressing E");
         }
 
         return (50, $"Walking to bait shop ({_targetShop.X:0},{_targetShop.Z:0})…");
@@ -181,7 +181,7 @@ public sealed class BaitRefillController
     private (int SleepMs, string Status) StepWalkBack(long now, PixelRect client)
     {
         if (_navigator is null || _fishingSpot == (0, 0))
-        { Finish(); return (100, "Refill done — continuing fishing"); }
+        { Finish(); return (100, "Refill done, continuing fishing"); }
 
         _navigator.WalkTo(_fishingSpot.X, _fishingSpot.Z, arriveRadius: 4.0);
         bool arrived = _navigator.Update(now);
@@ -190,7 +190,7 @@ public sealed class BaitRefillController
         {
             _navigator.ReleaseAll();
             Finish();
-            return (100, "Returned to fishing spot — continuing fishing");
+            return (100, "Back at the fishing spot, continuing fishing");
         }
 
         return (50, $"Returning to fishing spot ({_fishingSpot.X:0},{_fishingSpot.Z:0})…");
@@ -208,14 +208,14 @@ public sealed class BaitRefillController
             CloseBar(scan, client, now);
             FullBait = true;
             Finish();
-            return (100, "Bait is full — refill backed off");
+            return (100, "Bait is full, refill backed off");
         }
 
         if (!scan.Bar)
         {
-            if (_state == RefillState.WaitBar) { Finish(); return (100, "Refill done — continuing fishing"); }
+            if (_state == RefillState.WaitBar) { Finish(); return (100, "Refill done, continuing fishing"); }
             Fail($"Dialog closed at {_state}");
-            return (100, "Refill skipped — dialog closed, continuing fishing");
+            return (100, "Refill skipped (dialog closed), continuing fishing");
         }
 
         switch (_state)
@@ -226,7 +226,7 @@ public sealed class BaitRefillController
                 if (!Click(scan, client, Center(scan.Buttons[0].Rect)))
                 { Fail("Yes click outside bar"); return (100, "Refill skipped"); }
                 Transition(RefillState.WaitQtyInput, now, ActionDelayMs);
-                return (ActionDelayMs, "Confirmed purchase — entering amount…");
+                return (ActionDelayMs, "Confirmed purchase, entering amount…");
             }
 
             case RefillState.WaitQtyInput:
@@ -244,7 +244,7 @@ public sealed class BaitRefillController
                 foreach (char c in amt) _input.TapKey((ushort)(0x30 + (c - '0')));
                 _debug?.Log(now, $"REFILL type amount={amt}");
                 Transition(RefillState.WaitQtyBuy, now, ActionDelayMs);
-                return (ActionDelayMs, $"Typed {amt} — pressing Buy…");
+                return (ActionDelayMs, $"Typed {amt}, pressing Buy…");
             }
 
             case RefillState.WaitQtyBuy:
@@ -256,7 +256,7 @@ public sealed class BaitRefillController
                 _debug?.Log(now, $"REFILL buy buttons={scan.Buttons.Count} " +
                     string.Join(",", scan.Buttons.Select(b => $"{b.Rect.X},{b.Rect.Y}")));
                 Transition(RefillState.WaitBar, now, ActionDelayMs);
-                return (ActionDelayMs, "Bought — closing text bar…");
+                return (ActionDelayMs, "Bought, closing text bar…");
             }
 
             case RefillState.WaitBar:
@@ -265,10 +265,10 @@ public sealed class BaitRefillController
                 if (_walked && _navigator is not null)
                 {
                     Transition(RefillState.WalkBackToSpot, now, 500);
-                    return (500, "Purchase done — returning to fishing spot");
+                    return (500, "Purchase done, returning to fishing spot");
                 }
                 Finish();
-                return (100, "Refill done — continuing fishing");
+                return (100, "Refill done, continuing fishing");
 
             default:
                 return (100, StatusFor());

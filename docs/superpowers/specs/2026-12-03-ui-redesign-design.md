@@ -88,7 +88,7 @@ set in the Webhooks tab.
 | Catches | `GpoFishingMacro.Minigames` this session, plus the change since the last report |
 
 - Title "Fishing status · <session time>", green accent; footer "SupaGPO · every N min".
-- A value that cannot be read shows "—"; the report is still sent.
+- A value that cannot be read shows "n/a"; the report is still sent.
 - *Builder call:* "Catches" counts finished minigames, as the rest of the app does (Sell / Refill every N catches).
   A minigame the fish escapes from still counts; telling the two apart is not attempted here.
 - *Builder call:* the timer starts when fishing starts and stops with it; no report while the app is idle. The
@@ -118,7 +118,7 @@ on `#052E16`, warning `#FBBF24` on `#422006`. Font Inter (fallback Segoe UI), 12
 ## Calls made while drafting (check these)
 
 - Session stats: Session = `Elapsed`, Catches = `Minigames`, third tile = count of the bait in use from
-  `FishingBaitSelector.CountOf` (shows "—" until the bait menu has been read).
+  `FishingBaitSelector.CountOf` (shows "n/a" until the bait menu has been read).
 - "Change position" on Home and "Drag it in game" in Settings both start the in-game adjust mode directly.
 - Dragging snaps to the nearest of the 9 zones; the offset is the distance from that zone's edge. Picking a cell
   in the anchor picker resets the offset to 24 px. Reset in adjust mode = bottom center, 24 px.

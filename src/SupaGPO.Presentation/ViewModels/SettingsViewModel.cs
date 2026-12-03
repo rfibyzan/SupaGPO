@@ -12,8 +12,14 @@ public sealed class AnchorCell(OverlayAnchor anchor, SettingsViewModel owner) : 
     public OverlayAnchor Anchor { get; } = anchor;
     public string Name { get; } = SettingsSummary.AnchorName(anchor);
     public bool Selected => owner.Placement.Anchor == Anchor;
+    /// <summary>What a screen reader says for the cell.</summary>
+    public string AccessibleName => Selected ? $"Overlay position {Name}, selected" : $"Overlay position {Name}";
     public ICommand PickCommand { get; } = new RelayCommand(_ => owner.PickAnchor(anchor));
-    public void Raise() => OnPropertyChanged(nameof(Selected));
+    public void Raise()
+    {
+        OnPropertyChanged(nameof(Selected));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
 }
 
 /// <summary>Settings tab: overlay position, hotkey, offsets, and the advanced tools (refill test, GUI dump, own route).</summary>

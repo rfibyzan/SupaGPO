@@ -60,7 +60,7 @@ A small card over Roblox shows the status, session time, catches and bait left. 
 3. Choose which messages to send: fishing starts, fishing stops, every catch (off by default, it gets noisy) and
    devil fruit spawns.
 4. **Status report** posts a summary every N minutes (30 by default, 5 to 240) while fishing runs: account, Peli,
-   Legendary bait and catches, each with the change since the last report. Values it cannot read show "—".
+   Legendary bait and catches, each with the change since the last report. Values it cannot read show "n/a".
 
 ## After a Roblox update
 
