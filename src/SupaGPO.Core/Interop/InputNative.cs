@@ -18,7 +18,7 @@ internal static partial class InputNative
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
     [LibraryImport("user32.dll", SetLastError = true)]
