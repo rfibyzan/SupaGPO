@@ -1,36 +1,119 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
+             xmlns:net="clr-namespace:SupaGPO.Core.Net;assembly=SupaGPO.Core"
              x:DataType="vm:WebhookViewModel"
              x:Class="SupaGPO.Presentation.Views.WebhookView">
 
-    <StackPanel Spacing="12">
-        <Border Classes="card">
-            <StackPanel Spacing="8">
-                <TextBlock Text="Discord Webhooks" Classes="h2" />
-                <TextBlock Classes="caps" Text="Event embeds for Fishing Started / Stopped / Catch. URL is user-configured, never stored in repo." />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Webhook URL:" Classes="label" />
-                    <TextBox Text="{Binding WebhookUrl}" Width="400" />
-                </StackPanel>
-                <CheckBox Content="Fishing Started" IsChecked="{Binding FishingStarted}" />
-                <CheckBox Content="Fishing Stopped" IsChecked="{Binding FishingStopped}" />
-                <CheckBox Content="Catch Notify" IsChecked="{Binding CatchNotify}" />
-                <Button Content="Test Webhook" Command="{Binding TestCommand}" HorizontalAlignment="Left" />
-                <TextBlock Text="{Binding Status}" Classes="caps" />
-            </StackPanel>
+  <UserControl.Styles>
+    <Style Selector="Border.preview:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,16,*">
+    <!-- ===== Left: URL + events ===== -->
+    <StackPanel Spacing="16">
+      <Border Classes="card" Padding="20,16">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Discord webhook" Classes="h-section" />
+            <TextBlock Text="Channel settings → Integrations → Webhooks → Copy URL" Classes="desc" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,8,Auto">
+            <!-- Masked unless focused: the URL is a secret and players often stream -->
+            <TextBox Text="{Binding WebhookUrl}" PasswordChar="•" RevealPassword="{Binding $self.IsFocused}"
+                     Watermark="https://discord.com/api/webhooks/…" />
+            <Button Grid.Column="2" Content="Send test" Command="{Binding TestCommand}" />
+          </Grid>
+          <TextBlock Text="{Binding Status}" Classes="hint" IsVisible="{Binding HasStatus}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20,16,20,10">
+        <StackPanel>
+          <TextBlock Text="Send a message when" Classes="h-section" Margin="0,0,0,12" />
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Fishing starts" Classes="label" />
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FishingStarted}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Fishing stops" Classes="label" />
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FishingStopped}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Every catch" Classes="label" />
+                <Button Classes="help" ToolTip.Tip="One message per fish. Busy channels fill up fast: the status report is usually enough." />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding CatchNotify}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="A devil fruit spawns" Classes="label" />
+                <TextBlock Text="{Binding FruitSpawnStatus}" Classes="hint" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FruitSpawnNotifier}" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ===== Right: status report ===== -->
+    <Border Grid.Column="2" Classes="card" Padding="20,16,20,20" VerticalAlignment="Top">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Status report" Classes="h-section" />
+            <TextBlock Text="Sent while fishing is running" Classes="desc" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding StatusReport}" VerticalAlignment="Top" />
+        </Grid>
+        <Border Classes="row" IsEnabled="{Binding StatusReport}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Every" Classes="label" />
+            <NumericUpDown Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="140"
+                           Minimum="5" Maximum="240" Value="{Binding StatusReportMinutes}">
+              <NumericUpDown.InnerRightContent>
+                <TextBlock Text="minutes" Foreground="{DynamicResource Sh.FgSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+              </NumericUpDown.InnerRightContent>
+            </NumericUpDown>
+          </Grid>
         </Border>
 
-        <Border Classes="card">
-            <StackPanel Spacing="8">
-                <TextBlock Text="Fruit spawn notifier" Classes="h2" />
-                <CheckBox Content="Post fruit spawns to the webhook" IsChecked="{Binding FruitSpawnNotifier}" />
-                <Border Classes="strip">
-                    <TextBlock Text="{Binding FruitSpawnStatus}" TextWrapping="Wrap" />
-                </Border>
-                <TextBlock Classes="caps" TextWrapping="Wrap"
-                           Text="Uses your Discord webhook while this app is open, also when fishing is stopped. Needs a game notification that names the fruit, such as &quot;Mera has spawned at Shell Town&quot;. Notices already on screen when it starts are skipped, and the same fruit at the same place is posted once per 5 minutes." />
+        <TextBlock Text="PREVIEW" Classes="caps" Margin="0,14,0,6" />
+        <!-- Discord-style embed: green accent bar + fields in two columns -->
+        <Border CornerRadius="6" Background="#2B2D31" ClipToBounds="True" Classes="preview" IsEnabled="{Binding StatusReport}">
+          <Grid ColumnDefinitions="4,*">
+            <Border Background="#22C55E" />
+            <StackPanel Grid.Column="1" Margin="14,12" Spacing="10" DataContext="{Binding Preview}" x:DataType="net:DiscordEmbed">
+              <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+              <ItemsControl ItemsSource="{Binding Fields}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="net:DiscordEmbedField">
+                    <StackPanel Spacing="2" Margin="0,0,8,10">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" />
+                      <TextBlock Text="{Binding Value}" FontSize="13" Foreground="#DBDEE1" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding Footer.Text}" FontSize="11" Foreground="{DynamicResource Sh.FgMuted}" />
             </StackPanel>
+          </Grid>
         </Border>
-    </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
 </UserControl>

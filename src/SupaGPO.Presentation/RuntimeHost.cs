@@ -142,6 +142,32 @@ public sealed class RuntimeHost : IDisposable
 
         _fruitNotifier = new FruitSpawnNotifier(_characterReader.Instances, () => _characterReader.LocalPlayer);
         _fruitTimer = new Timer(_ => PollFruitSpawns(), null, 3000, 2000);
+
+        _fishingWebhooks = new FishingWebhookNotifier(
+            () => Settings.Webhook,
+            StatusNow,
+            (url, embed) => _webhook.SendPayloadAsync(url, new DiscordWebhookPayload("", [embed])),
+            () => Environment.TickCount64);
+        _macro.RunningChanged += running => { lock (_fishingWebhooks) _fishingWebhooks.OnRunningChanged(running); };
+        _macro.MinigameCompleted += () => { lock (_fishingWebhooks) _fishingWebhooks.OnCatch(); };
+        _webhookTimer = new Timer(_ => { lock (_fishingWebhooks) _fishingWebhooks.Tick(); }, null, 10_000, 10_000);
+    }
+
+    private readonly FishingWebhookNotifier _fishingWebhooks;
+    private readonly Timer _webhookTimer;
+
+    /// <summary>Account, Peli, Legendary bait and catches right now, for the status report webhook.</summary>
+    public StatusSnapshot StatusNow()
+    {
+        string? account = null;
+        try
+        {
+            long lp = IsAttached ? LocalPlayerForReel() : 0;
+            if (IsAttached && lp != 0 && _characterReader.Instances.GetName(lp) is { Length: > 0 } name) account = name;
+        }
+        catch (Exception ex) { AppLog.Line($"Account name unavailable: {ex.Message}"); }
+        var (peli, _, legendary) = BaitCounts;
+        return new StatusSnapshot(account, peli, legendary, _macro.Minigames, _macro.Elapsed);
     }
 
     private BaitShopGui? _baitShop;
@@ -153,7 +179,7 @@ public sealed class RuntimeHost : IDisposable
         return _characterReader.CameraPose;
     }
     private (int? Peli, int? Common, int? Legendary) _baitCounts;
-    private long _baitCountsAt = long.MinValue;
+    private long? _baitCountsAt;   // null until the first read
     private readonly object _baitCountsLock = new();
 
     /// <summary>Peli and bait counts read from the game, cached 2 s; null where unreadable (bait counts need the rod held).</summary>
@@ -164,7 +190,7 @@ public sealed class RuntimeHost : IDisposable
             lock (_baitCountsLock)
             {
                 long now = Environment.TickCount64;
-                if (now - _baitCountsAt < 2000 || _baitShop is null) return _baitCounts;
+                if (_baitCountsAt is long at && now - at < 2000 || _baitShop is null) return _baitCounts;
                 _baitCountsAt = now;
                 try
                 {
@@ -238,6 +264,13 @@ public sealed class RuntimeHost : IDisposable
             Settings.Fishing = Settings.Fishing with { GuiInsetY = 0 };
             Settings.PrefsVersion = 3;
             AppLog.Line("Preferences migrated (GUI inset 0).");
+        }
+        if (Settings.PrefsVersion < 4)
+        {
+            // Every-catch messages flood a channel; the status report replaces them.
+            Settings.Webhook = Settings.Webhook with { CatchNotify = false };
+            Settings.PrefsVersion = 4;
+            AppLog.Line("Preferences migrated (catch webhook off, status report on).");
         }
     }
 
@@ -650,6 +683,7 @@ public sealed class RuntimeHost : IDisposable
     public void Dispose()
     {
         _fruitTimer.Dispose();
+        _webhookTimer.Dispose();
         _attachTimer.Dispose();
         _hotkeyTimer.Dispose();
         _macro.Stop();

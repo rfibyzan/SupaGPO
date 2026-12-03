@@ -1,35 +1,53 @@
 using System.Windows.Input;
 using SupaGPO.Core.Net;
+using SupaGPO.Core.Settings;
 
 namespace SupaGPO.Presentation.ViewModels;
 
+/// <summary>Webhooks tab: Discord URL + test, which events send a message, and the status report with a live preview.</summary>
 public class WebhookViewModel : ObservableObject, IPageViewModel
 {
     private readonly RuntimeHost _host = App.Host;
     private string _status = "";
 
+    /// <summary>Shown in the preview while Roblox is not attached.</summary>
+    private static readonly StatusSnapshot SampleNow = new("PlayerName123", 1_284_500, 214, 148, TimeSpan.FromHours(2));
+    private static readonly StatusSnapshot SamplePrevious = new("PlayerName123", 1_188_200, 214, 111, TimeSpan.FromMinutes(90));
+
+    public ICommand TestCommand { get; }
+
+    public WebhookViewModel() => TestCommand = new RelayCommand(_ => Test());
+
+    private WebhookSettings W => _host.Settings.Webhook;
+
+    private void Update(Func<WebhookSettings, WebhookSettings> change, params string[] changed)
+    {
+        _host.Settings.Webhook = change(W);
+        foreach (var name in changed) OnPropertyChanged(name);
+    }
+
     public string WebhookUrl
     {
-        get => _host.Settings.Webhook.WebhookUrl;
-        set { _host.Settings.Webhook = _host.Settings.Webhook with { WebhookUrl = value }; OnPropertyChanged(); }
+        get => W.WebhookUrl;
+        set => Update(w => w with { WebhookUrl = value.Trim() }, nameof(WebhookUrl));
     }
 
     public bool FishingStarted
     {
-        get => _host.Settings.Webhook.FishingStarted;
-        set { _host.Settings.Webhook = _host.Settings.Webhook with { FishingStarted = value }; OnPropertyChanged(); }
+        get => W.FishingStarted;
+        set => Update(w => w with { FishingStarted = value }, nameof(FishingStarted));
     }
 
     public bool FishingStopped
     {
-        get => _host.Settings.Webhook.FishingStopped;
-        set { _host.Settings.Webhook = _host.Settings.Webhook with { FishingStopped = value }; OnPropertyChanged(); }
+        get => W.FishingStopped;
+        set => Update(w => w with { FishingStopped = value }, nameof(FishingStopped));
     }
 
     public bool CatchNotify
     {
-        get => _host.Settings.Webhook.CatchNotify;
-        set { _host.Settings.Webhook = _host.Settings.Webhook with { CatchNotify = value }; OnPropertyChanged(); }
+        get => W.CatchNotify;
+        set => Update(w => w with { CatchNotify = value }, nameof(CatchNotify));
     }
 
     public bool FruitSpawnNotifier
@@ -40,23 +58,56 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
 
     public string FruitSpawnStatus => _host.FruitSpawnStatus;
 
+    public bool StatusReport
+    {
+        get => W.StatusReport;
+        set => Update(w => w with { StatusReport = value }, nameof(StatusReport));
+    }
+
+    public decimal StatusReportMinutes
+    {
+        get => W.StatusReportMinutes;
+        set => Update(w => w with
+        {
+            StatusReportMinutes = (int)Math.Clamp(value, FishingWebhookNotifier.MinMinutes, FishingWebhookNotifier.MaxMinutes),
+        }, nameof(StatusReportMinutes), nameof(Preview));
+    }
+
+    /// <summary>The status report as it would be sent now (sample values while Roblox is not attached).</summary>
+    public DiscordEmbed Preview => _host.IsAttached
+        ? FishingEmbeds.StatusReport(_host.StatusNow(), null, Minutes)
+        : FishingEmbeds.StatusReport(SampleNow, SamplePrevious, Minutes);
+
+    private int Minutes => Math.Clamp(W.StatusReportMinutes, FishingWebhookNotifier.MinMinutes, FishingWebhookNotifier.MaxMinutes);
+
     public string Status
     {
         get => _status;
-        set => Set(ref _status, value);
+        private set { Set(ref _status, value); OnPropertyChanged(nameof(HasStatus)); }
     }
 
-    public ICommand TestCommand { get; }
+    public bool HasStatus => Status.Length > 0;
 
-    public WebhookViewModel() => TestCommand = new RelayCommand(_ => Test());
-
-    public async void Test()
+    private async void Test()
     {
-        if (string.IsNullOrWhiteSpace(WebhookUrl))
-        { Status = "Enter a Discord webhook URL."; return; }
+        if (!WebhookDispatcher.IsDiscordWebhookUrl(WebhookUrl))
+        {
+            Status = "Paste a Discord webhook URL (https://discord.com/api/webhooks/…).";
+            return;
+        }
+        Status = "Sending…";
         var outcome = await _host.Webhook.SendTestAsync(WebhookUrl);
-        Status = outcome == WebhookSendOutcome.Success ? "Webhook connected." : "Webhook test failed.";
+        Status = outcome == WebhookSendOutcome.Success ? "Test message sent. Check the channel." : "Sending failed. Check the URL.";
     }
 
-    public void Refresh() => OnPropertyChanged(nameof(FruitSpawnStatus));
+    private long _previewAt;
+
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(FruitSpawnStatus));
+        long now = Environment.TickCount64;
+        if (now - _previewAt < 2000) return;   // the preview reads the game; once every 2 s is enough
+        _previewAt = now;
+        OnPropertyChanged(nameof(Preview));
+    }
 }
