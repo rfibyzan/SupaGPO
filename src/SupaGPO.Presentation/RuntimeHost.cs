@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Net.Http;
 using SupaGPO.Core.Fishing;
+using SupaGPO.Core.Navigation;
 using SupaGPO.Core.Roblox;
 using SupaGPO.Core.Diagnostics;
 using SupaGPO.Core.Input;
@@ -125,7 +126,9 @@ public sealed class RuntimeHost : IDisposable
                 () => new FishSellPolicy(Settings.Fishing.AutoSellFish, Settings.Fishing.SellEveryCatches),
                 () => _macro.Minigames),
             fishBuyer: new FishBuyerLocator(_characterReader.Instances, _reader.ReadWorkspace),
-            camera: _camera);
+            camera: _camera, craftPaths: CraftPaths);
+        _geometry = new WorldGeometryReader(_characterReader.Instances, _reader.ReadWorkspace);
+        _sen = new SenLocator(_characterReader.Instances, _reader.ReadWorkspace);
         _macro.StatusChanged += () =>
         {
             double v = _macro.Phase == FishingPhase.Reel ? _macro.LastProgress * 100 : -1;
@@ -456,7 +459,10 @@ public sealed class RuntimeHost : IDisposable
     /// The fishing → crafting route: the player's own recording (<see cref="RoutePath"/>) when it exists and parses,
     /// otherwise the one built into the app. The own file is cached per path; <see cref="InvalidateRoute"/> rereads it.
     /// </summary>
-    public RecordedFishingRoute? LoadCraftRoute()
+    public RecordedFishingRoute? LoadCraftRoute() => LoadOwnRoute() ?? BuiltInRoute.Value;
+
+    /// <summary>The player's own recording, or null.</summary>
+    private RecordedFishingRoute? LoadOwnRoute()
     {
         string path = RoutePath;
         if (_routeCachePath != path)
@@ -464,17 +470,26 @@ public sealed class RuntimeHost : IDisposable
             _routeCache = File.Exists(path) ? RecordedFishingRoute.LoadFromFile(path) : null;
             _routeCachePath = path;
         }
-        return _routeCache ?? BuiltInRoute.Value;
+        return _routeCache;
     }
 
     public void InvalidateRoute() => _routeCachePath = null;
 
+    /// <summary>
+    /// Where Auto Craft walks from: the own route; the built-in one when the saved spot is on it; otherwise a path
+    /// found from the spot (no setup needed, only a saved spot).
+    /// </summary>
     public RouteSource Source
     {
         get
         {
-            var route = LoadCraftRoute();
-            return route is null ? RouteSource.None : ReferenceEquals(route, BuiltInRoute.Value) ? RouteSource.BuiltIn : RouteSource.Own;
+            if (LoadOwnRoute() is not null) return RouteSource.Own;
+            var spot = Settings.FishingSetup;
+            var builtIn = BuiltInRoute.Value;
+            if (spot is not null && (builtIn is null
+                || builtIn.ValidateFishingSpot(new((float)spot.X, (float)spot.Y, (float)spot.Z)) is not null))
+                return RouteSource.Auto;
+            return builtIn is null ? RouteSource.None : RouteSource.BuiltIn;
         }
     }
 
@@ -482,8 +497,62 @@ public sealed class RuntimeHost : IDisposable
     {
         RouteSource.Own => "Own route",
         RouteSource.BuiltIn => "Built in · nothing to set up",
+        RouteSource.Auto => "Found automatically from your spot",
         _ => "No route: Auto Craft cannot run",
     };
+
+    // ===== Paths found by the pathfinder (when the built-in route does not fit the spot) =====
+
+    private WorldGeometryReader _geometry = null!;
+    private SenLocator _sen = null!;
+    private System.Numerics.Vector3? _lastSen;
+
+    /// <summary>How the next Auto Craft trip walks; null when there is no route and no saved spot.</summary>
+    private ICraftPaths? CraftPaths() =>
+        CraftPathChooser.Choose(LoadOwnRoute(), BuiltInRoute.Value, Settings.FishingSetup, CharacterPosition(),
+            () => new PlannedCraftPaths(PlanPath, () => _lastSen = _sen.Find()));
+
+    private NavPlan PlanPath(System.Numerics.Vector3 from, System.Numerics.Vector3 to)
+    {
+        var watch = Stopwatch.StartNew();
+        const float margin = 60f;
+        var min = new System.Numerics.Vector2(Math.Min(from.X, to.X) - margin, Math.Min(from.Z, to.Z) - margin);
+        var max = new System.Numerics.Vector2(Math.Max(from.X, to.X) + margin, Math.Max(from.Z, to.Z) + margin);
+        NavPlan plan;
+        int parts = 0;
+        try
+        {
+            var world = _geometry.Read(min, max, SenLocator.ModelPath);
+            parts = world.Count;
+            plan = NavPathfinder.Plan(world, from, to);
+        }
+        catch (Exception ex)
+        {
+            plan = new NavPlan(null, $"Path finding failed: {ex.Message}");
+        }
+        string leg = to == _lastSen ? "to Sen" : "back to spot";
+        AppLog.Line(plan.Waypoints is { } w
+            ? $"Path {leg}: {plan.Length:0} studs, {w.Count} waypoints, {parts} parts, {watch.ElapsedMilliseconds} ms"
+            : $"Path {leg}: {plan.Error} ({parts} parts, {watch.ElapsedMilliseconds} ms)");
+        WriteLastPath(from, to, plan);
+        return plan;
+    }
+
+    private void WriteLastPath(System.Numerics.Vector3 from, System.Numerics.Vector3 to, NavPlan plan)
+    {
+        try
+        {
+            static string P(System.Numerics.Vector3 v) =>
+                FormattableString.Invariant($"[{v.X:0.###},{v.Y:0.###},{v.Z:0.###}]");
+            string dir = Path.Combine(_settingsDir, "debug");
+            Directory.CreateDirectory(dir);
+            string error = plan.Error is null ? "null" : System.Text.Json.JsonSerializer.Serialize(plan.Error);
+            string points = string.Join(",", (plan.Waypoints ?? []).Select(P));
+            File.WriteAllText(Path.Combine(dir, "last-path.json"),
+                $"{{\"from\":{P(from)},\"to\":{P(to)},\"error\":{error},\"waypoints\":[{points}]}}");
+        }
+        catch (Exception ex) { AppLog.Line($"last-path.json not written: {ex.Message}"); }
+    }
 
     /// <summary>Forgets the player's own route: Auto Craft goes back to the built-in one.</summary>
     public string UseBuiltInRoute()
@@ -496,7 +565,12 @@ public sealed class RuntimeHost : IDisposable
         if (!string.IsNullOrWhiteSpace(Settings.Fishing.CraftRoutePath))
             Settings.Fishing = Settings.Fishing with { CraftRoutePath = "" };
         InvalidateRoute();
-        return Source == RouteSource.BuiltIn ? "Using the built-in route." : "Own route removed. No built-in route in this build.";
+        return Source switch
+        {
+            RouteSource.BuiltIn => "Using the built-in route.",
+            RouteSource.Auto => "Own route removed. The path to Blacksmith Sen will be found from your spot.",
+            _ => "Own route removed. No built-in route in this build.",
+        };
     }
 
     // ===== Route recording: walk from the fishing spot to Blacksmith Sen =====
@@ -634,8 +708,10 @@ public sealed class RuntimeHost : IDisposable
         msg += pose is { } cp
             ? $", camera tilt {cp.Pitch * 180 / Math.PI:0}° zoom {cp.Distance:0.0} studs."
             : ". Camera tilt/zoom could not be read (only its direction is restored).";
-        if (LoadCraftRoute() is { } route && route.ValidateFishingSpot(new((float)p.X, (float)p.Y, (float)p.Z)) is { } warn)
+        if (LoadOwnRoute() is { } route && route.ValidateFishingSpot(new((float)p.X, (float)p.Y, (float)p.Z)) is { } warn)
             msg += " Auto Craft: " + warn + ".";
+        else if (Source == RouteSource.Auto)
+            msg += " Auto Craft will find the path to Blacksmith Sen from here.";
         AppLog.Line(msg);
         return msg;
     }
@@ -845,4 +921,4 @@ public sealed class RuntimeHost : IDisposable
 }
 
 /// <summary>Where the Auto Craft route comes from.</summary>
-public enum RouteSource { Own, BuiltIn, None }
+public enum RouteSource { Own, BuiltIn, Auto, None }

@@ -76,7 +76,8 @@ public static class CraftPathChooser
         Vector3? position, Func<ICraftPaths> planned)
     {
         if (own is not null) return new RouteCraftPaths(own, CraftPathKind.OwnRoute);
-        if (setup is null) return null;
+        if (setup is null)   // the trip cannot start; the built-in route lets it say the spot is missing
+            return builtIn is null ? null : new RouteCraftPaths(builtIn, CraftPathKind.BuiltInRoute);
         var spot = new Vector3((float)setup.X, (float)setup.Y, (float)setup.Z);
         if (builtIn is not null && position is { } p
             && builtIn.ValidateFishingSpot(spot) is null && builtIn.ValidateStart(p) is null)

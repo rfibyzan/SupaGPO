@@ -48,9 +48,16 @@ public class CraftPathsTests
     }
 
     [Fact]
-    public void Choose_NoSetup_Null()
+    public void Choose_NoSetup_BuiltIn_SoTheTripAsksForTheSpot()
     {
-        Assert.Null(Choose(null, null));
+        // The runner then reports "Fishing camera not saved", not "Crafting route is empty".
+        Assert.Equal(CraftPathKind.BuiltInRoute, Choose(null, null)!.Kind);
+    }
+
+    [Fact]
+    public void Choose_NothingAtAll_Null()
+    {
+        Assert.Null(CraftPathChooser.Choose(null, null, null, Vector3.Zero, () => new PlannedStub()));
     }
 
     [Fact]

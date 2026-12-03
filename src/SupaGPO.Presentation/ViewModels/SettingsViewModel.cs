@@ -216,6 +216,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         {
             RouteSource.Own => "Using your own route",
             RouteSource.BuiltIn => "Using the built-in route",
+            RouteSource.Auto => "Finding the path automatically",
             _ => "No route: record one",
         };
 
