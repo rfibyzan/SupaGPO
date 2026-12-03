@@ -62,6 +62,18 @@ public class RouteRecorderTests
     public void BuiltIn_WhenShipped_HasBothCheckpoints()
     {
         var r = RecordedFishingRoute.LoadBuiltIn();
-        Assert.True(r is null || (r.Checkpoints.ContainsKey("fishing") && r.Checkpoints.ContainsKey("crafting")));
+        Assert.NotNull(r);
+        Assert.True(r.Checkpoints.ContainsKey("fishing") && r.Checkpoints.ContainsKey("crafting"));
+    }
+
+    [Fact]
+    public void BuiltIn_FromFishingCheckpoint_EndsAtCrafting()
+    {
+        var r = RecordedFishingRoute.LoadBuiltIn()!;
+        var fishing = r.Samples[r.Checkpoints["fishing"]];
+        var crafting = r.Samples[r.Checkpoints["crafting"]];
+        var path = r.PathToCheckpoint(fishing, "crafting")!;
+        Assert.Equal(crafting, path[^1]);
+        Assert.Null(r.ValidateStart(fishing));
     }
 }
