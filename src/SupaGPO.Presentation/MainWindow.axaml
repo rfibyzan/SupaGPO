@@ -9,21 +9,25 @@
         Title="SupaGPO"
         Icon="/Assets/supagpo.ico"
         Width="960" Height="680" MinWidth="780" MinHeight="520"
-        Background="{DynamicResource Sh.Bg}">
+        Background="{DynamicResource Sh.Bg}"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="40">
 
-  <Grid RowDefinitions="56,Auto,*">
-    <!-- Title bar: brand + connection badge -->
-    <Border BorderBrush="{DynamicResource Sh.Border}" BorderThickness="0,0,0,1" Padding="20,0">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Sh.Primary}">
-            <TextBlock Text="S" Classes="display" FontSize="18" Foreground="{DynamicResource Sh.Bg}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <TextBlock Text="SupaGPO" Classes="display" FontSize="19" VerticalAlignment="Center" />
-          <TextBlock Text="Fishing client for Grand Piece Online" Classes="hint" FontSize="13" VerticalAlignment="Center" />
-        </StackPanel>
-        <Border Grid.Column="1" Classes="badge"
+  <!-- OffScreenMargin: a maximized window reaches past the screen edge; keep the content inside it -->
+  <Grid RowDefinitions="40,Auto,*" Margin="{Binding $parent[Window].OffScreenMargin}">
+    <!-- One title bar in place of the Windows one: drag to move, double-click to maximize (code-behind) -->
+    <Border x:Name="TitleBar" Background="{DynamicResource Sh.Bg}"
+            BorderBrush="{DynamicResource Sh.Border}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Text="SupaGPO" Classes="display" FontSize="20" Foreground="{DynamicResource Sh.Fg}"
+                   Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
+                   RenderTransformOrigin="0%,50%">
+          <TextBlock.RenderTransform>
+            <SkewTransform AngleX="-12" />
+          </TextBlock.RenderTransform>
+        </TextBlock>
+        <Border x:Name="ConnectionBadge" Grid.Column="1" Classes="badge" Margin="0,0,12,0" VerticalAlignment="Center"
                 Classes.success="{Binding IsConnected}" Classes.warning="{Binding IsOutdated}">
           <StackPanel Orientation="Horizontal">
             <Ellipse />
@@ -32,6 +36,20 @@
                        IsVisible="{Binding IsConnected}" />
           </StackPanel>
         </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal">
+          <Button Classes="caption" Click="OnMinimize" ToolTip.Tip="Minimize">
+            <Path Data="M0,0.5 H10" Width="10" Height="1" />
+          </Button>
+          <Button x:Name="MaximizeButton" Classes="caption" Click="OnMaximize" ToolTip.Tip="Maximize">
+            <Panel Width="10" Height="10">
+              <Path x:Name="MaximizeGlyph" Data="M0.5,0.5 H9.5 V9.5 H0.5 Z" />
+              <Path x:Name="RestoreGlyph" Data="M0.5,2.5 H7.5 V9.5 H0.5 Z M2.5,2.5 V0.5 H9.5 V7.5 H7.5" IsVisible="False" />
+            </Panel>
+          </Button>
+          <Button Classes="caption close" Click="OnClose" ToolTip.Tip="Close">
+            <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" />
+          </Button>
+        </StackPanel>
       </Grid>
     </Border>
 

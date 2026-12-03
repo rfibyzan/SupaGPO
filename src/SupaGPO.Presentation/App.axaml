@@ -437,5 +437,34 @@
       <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
       <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
     </Style>
+
+    <!-- Window buttons in the custom title bar; glyphs stroke with the presenter's Foreground, which hover changes -->
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgMuted}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.caption Path">
+      <Setter Property="Stroke" Value="{Binding $parent[ContentPresenter].Foreground}" />
+      <Setter Property="StrokeThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
   </Application.Styles>
 </Application>
