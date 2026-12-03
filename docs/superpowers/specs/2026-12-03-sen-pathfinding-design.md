@@ -92,12 +92,12 @@ NPC bodies are obstacles, except the target NPC's own model (the walk ends at it
   allow it (no corner cutting).
 - **Cost:** horizontal distance, plus a clearance penalty for cells within 2 studs of a wall, so the path keeps to
   the middle of passages, plus a small cost per stud climbed.
-- **Search:** A* from the floor under `from` (highest standable floor at most 3 studs below the HRP's feet) to any
+- **Search:** A* from the floor under `from` (highest standable floor at or below the HRP, within 6 studs) to any
   standable cell within 3 studs (horizontal) of `to`.
 - **Waypoints:** string-pulled. Drop a waypoint when the straight segment between its neighbours stays on
   standable cells with full clearance and no climb above 2 studs along it. Keep waypoints at least 4 studs apart,
   as `RecordedFishingRoute.PathTo` does. Positions are HRP heights (floor + the HRP offset measured at `from`).
-- **Errors:** "Start is not on readable ground", "Blacksmith Sen is not reachable from here" (no path), "Too far"
+- **Errors:** "Start is not on readable ground", "Destination is not reachable from here" (no path; the Sen trip shows the "Record a route" message instead), "Too far"
   (start to goal over 400 studs).
 - Character numbers live in `NavOptions` (radius, height, step, drop, clearance, cell size), defaults as above.
 
