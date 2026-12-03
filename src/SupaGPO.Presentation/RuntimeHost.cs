@@ -140,6 +140,7 @@ public sealed class RuntimeHost : IDisposable
         };
 
         _hotkey = new HotkeyService(Settings.General.MacroHotkey);
+        RegisterGlobalHotkey();
 
         _hotkeyTimer = new Timer(_ => PollHotkey(), null, Timeout.Infinite, Timeout.Infinite);
         _hotkeyTimer.Change(0, 50);
@@ -356,6 +357,7 @@ public sealed class RuntimeHost : IDisposable
             value = string.IsNullOrWhiteSpace(value) ? "F3" : value.Trim().ToUpperInvariant();
             Settings.General = Settings.General with { MacroHotkey = value };
             _hotkey = new HotkeyService(value);
+            RegisterGlobalHotkey();
         }
     }
 
@@ -1026,6 +1028,7 @@ public sealed class RuntimeHost : IDisposable
     private void PollHotkey()
     {
         EndSpotSessionIfRobloxGone();
+        if (_globalHotkey is not null) return;   // Windows reports presses through GlobalHotkey
         if (HotkeyCaptureActive) { _hotkeyWasDown = _hotkey.IsHotkeyPressed(); return; }
 
         bool down = _hotkey.IsHotkeyPressed();
@@ -1035,6 +1038,29 @@ public sealed class RuntimeHost : IDisposable
             AppLog.Line($"Hotkey toggled -> fishing={_macro.Running}");
         }
         _hotkeyWasDown = down;
+    }
+
+    private GlobalHotkey? _globalHotkey;
+
+    /// <summary>
+    /// Registers the Start / Stop hotkey with Windows, which catches the short taps remote-control apps send;
+    /// falls back to polling (<see cref="PollHotkey"/>) when another app already holds the key.
+    /// </summary>
+    private void RegisterGlobalHotkey()
+    {
+        _globalHotkey?.Dispose();
+        _globalHotkey = new GlobalHotkey(_hotkey.VirtualKey, OnGlobalHotkey);
+        if (_globalHotkey.Registered) return;
+        AppLog.Line($"Hotkey {_hotkey.HotkeyName} is used by another app: checking the key every 50 ms instead (short remote taps can be missed).");
+        _globalHotkey.Dispose();
+        _globalHotkey = null;
+    }
+
+    private void OnGlobalHotkey()
+    {
+        if (HotkeyCaptureActive) return;
+        Toggle();
+        AppLog.Line($"Hotkey toggled -> fishing={_macro.Running}");
     }
 
     private long _spotWindowCheckAt;
@@ -1060,6 +1086,7 @@ public sealed class RuntimeHost : IDisposable
         _recordTimer?.Dispose();
         _attachTimer.Dispose();
         _hotkeyTimer.Dispose();
+        _globalHotkey?.Dispose();
         _macro.Stop();
         _autoSaver.Dispose();
         _reader.Dispose();
