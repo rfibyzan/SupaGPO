@@ -13,7 +13,7 @@ public sealed class FakeRobloxWorld : IRobloxMemory
 {
     public const long NameContainer = 104, ChildrenStart = 112, ChildrenEnd = 8, Parent = 96,
         ClassDescriptor = 24, ClassName = 8, StringLength = 16,
-        LocalPlayerOff = 280, ModelInstance = 672, Primitive = 376, PrimPosition = 212, PrimRotation = 176,
+        LocalPlayerOff = 280, ModelInstance = 672, Primitive = 376, PrimPosition = 212, PrimRotation = 176, PrimSize = 452, PrimFlags = 446,
         CamRotation = 192, CamPosition = 228, GuiText = 3592, GuiVisible = 1397, PromptAction = 152,
         GuiPosition = 680, GuiSize = 712, AbsPosition = 244, PromptObject = 184, PromptRange = 272;
 
@@ -25,7 +25,7 @@ public sealed class FakeRobloxWorld : IRobloxMemory
           "Parent":{{Parent}},"ClassDescriptor":{{ClassDescriptor}},"ClassName":{{ClassName}} },
          "Misc":{"StringLength":{{StringLength}} },
          "Player":{"LocalPlayer":{{LocalPlayerOff}},"ModelInstance":{{ModelInstance}} },
-         "BasePart":{"Primitive":{{Primitive}} },"Primitive":{"Position":{{PrimPosition}},"Rotation":{{PrimRotation}} },
+         "BasePart":{"Primitive":{{Primitive}} },"Primitive":{"Position":{{PrimPosition}},"Rotation":{{PrimRotation}},"Size":{{PrimSize}},"Flags":{{PrimFlags}} },"PrimitiveFlags":{"CanCollide":8},
          "Camera":{"Rotation":{{CamRotation}},"Position":{{CamPosition}} },
          "GuiObject":{"Text":{{GuiText}},"Visible":{{GuiVisible}},"Position":{{GuiPosition}},"Size":{{GuiSize}} },
          "GuiBase2D":{"AbsolutePosition":{{AbsPosition}} },
@@ -92,6 +92,17 @@ public sealed class FakeRobloxWorld : IRobloxMemory
         if (!ReadPointerRaw(part + Primitive, out long prim) || prim == 0) { prim = Alloc(512); WritePtr(part + Primitive, prim); }
         WriteF32(prim + PrimPosition, x); WriteF32(prim + PrimPosition + 4, y); WriteF32(prim + PrimPosition + 8, z);
         WriteRotation(prim + PrimRotation, lookX, lookZ);
+    }
+
+    /// <summary>An axis-aligned part: identity rotation, center, size and the CanCollide flag.</summary>
+    public void SetBox(long part, System.Numerics.Vector3 center, System.Numerics.Vector3 size, bool canCollide = true)
+    {
+        SetPart(part, center.X, center.Y, center.Z);
+        ReadPointerRaw(part + Primitive, out long prim);
+        float[] identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        for (int i = 0; i < 9; i++) WriteF32(prim + PrimRotation + i * 4, identity[i]);
+        WriteF32(prim + PrimSize, size.X); WriteF32(prim + PrimSize + 4, size.Y); WriteF32(prim + PrimSize + 8, size.Z);
+        WriteBytes(prim + PrimFlags, [(byte)(canCollide ? 8 : 0)]);
     }
 
     public void SetCameraLook(long cam, float lookX, float lookZ) => WriteRotation(cam + CamRotation, lookX, lookZ);
