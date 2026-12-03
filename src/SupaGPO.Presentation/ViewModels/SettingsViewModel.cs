@@ -89,7 +89,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         ForgetSpotCommand = new RelayCommand(_ => { ToolStatus = _host.RemoveFishingSetup(); OnPropertyChanged(nameof(HasSpot)); });
     }
 
-    // ===== Overlay =====
+    // Overlay
     public bool ShowOverlay
     {
         get => _host.OverlayVisible;
@@ -111,7 +111,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         foreach (var c in AnchorCells) c.Raise();
     }
 
-    // ===== Hotkey =====
+    // Hotkey
     public string Hotkey => _host.MacroHotkey;
     public bool BindingKey => _bindingKey;
     public string HotkeyButtonText => _bindingKey ? "Press a key… (Esc cancels)" : "Change";
@@ -157,7 +157,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         OnPropertyChanged(nameof(HotkeyAccessibleName));
     }
 
-    // ===== Offsets =====
+    // Offsets
     public bool OffsetsOk => _host.OffsetsCount > 0 && _host.OffsetsMatch != false;
 
     public string OffsetsTitle => _host.OffsetsCount == 0 ? "No offsets loaded"
@@ -206,7 +206,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         OnPropertyChanged(nameof(OffsetsDetail));
     }
 
-    // ===== Advanced =====
+    // Advanced
     public bool AutoWalkToBait
     {
         get => _host.Settings.Fishing.AutoWalkToBait;

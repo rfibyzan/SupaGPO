@@ -76,7 +76,7 @@ public class RouteWalkerAndCraftTests
         Assert.Empty(sim.Input.HeldKeys);
     }
 
-    // ===== Auto Craft at Blacksmith Sen =====
+    // Auto Craft at Blacksmith Sen
 
     /// <summary>Scripted Blacksmith Sen: T → chat → Yes → menu (+ "Take a look!" bar) → select → + → fish → CRAFT → X.</summary>
     private sealed class FakeSen(Sim sim) : ISenCraftGui
@@ -375,7 +375,7 @@ public class RouteWalkerAndCraftTests
         Assert.Equal(reason, runner.FailureReason);
     }
 
-    // ===== Macro + Auto Craft integration =====
+    // Macro + Auto Craft integration
 
     private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeSen Sen) MacroWithCraft(
         FishingSettings settings, Func<FishingSetup?> setup)
@@ -463,7 +463,7 @@ public class RouteWalkerAndCraftTests
         Assert.Equal(FishingPhase.Idle, macro.Phase);
     }
 
-    // ===== Walk to the saved fishing spot on start =====
+    // Walk to the saved fishing spot on start
 
     [Fact]
     public void SpotApproach_PlansStraightOrRouteOrRefuses()

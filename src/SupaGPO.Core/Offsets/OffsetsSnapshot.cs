@@ -39,7 +39,7 @@ public sealed class OffsetsSnapshot
 
     /// <summary>
     /// true bila offsets cocok untuk versi Roblox live. Tanpa info versi di offsets
-    /// dianggap cocok (format flat lama) — mirip perilaku tolerant Grand Piece.exe.
+    /// dianggap cocok (format flat lama), mirip perilaku tolerant Grand Piece.exe.
     /// </summary>
     public bool MatchesRobloxVersion(string? liveVersion) =>
         !HasVersionInfo ||

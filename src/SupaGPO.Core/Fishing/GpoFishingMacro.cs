@@ -820,7 +820,7 @@ public sealed class GpoFishingMacro
         RunningChanged?.Invoke(false);
     }
 
-    // ===== original reel path =====
+    // original reel path
 
     private static double Seconds(long ms) => ms / 1000.0;
 
@@ -985,7 +985,7 @@ public sealed class GpoFishingMacro
         return ReelPollMs;
     }
 
-    // ===== deteksi & ROI =====
+    // deteksi & ROI
 
     private long _lastCaptureMs;
 

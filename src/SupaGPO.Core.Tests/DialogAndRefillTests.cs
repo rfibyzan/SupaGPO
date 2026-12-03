@@ -7,7 +7,7 @@ namespace SupaGPO.Core.Tests;
 
 public class DialogAndRefillTests
 {
-    // ===== HotkeyMap =====
+    // HotkeyMap
 
     [Theory]
     [InlineData("F1")]
@@ -42,7 +42,7 @@ public class DialogAndRefillTests
         Assert.Contains((ushort)0x72, keys); // F3 default
     }
 
-    // ===== DialogDetector =====
+    // DialogDetector
 
     /// <summary>Frame band bawah: bar coklat + klaster terang (tombol/input) opsional teks merah.</summary>
     private static ColorFrame DialogFrame(int w, int h, (int X, int W)[] buttons, bool redText = false)
@@ -109,7 +109,7 @@ public class DialogAndRefillTests
         Assert.True(scan.RedText);
     }
 
-    // ===== BaitRefillController =====
+    // BaitRefillController
 
     private sealed class RefillInput : IInput
     {

@@ -31,7 +31,7 @@ public class AutomationViewModel : ObservableObject, IPageViewModel
         foreach (var name in alsoChanged) OnPropertyChanged(name);
     }
 
-    // ===== Fishing =====
+    // Fishing
     /// <summary>Order matches <see cref="BaitChoice"/>.</summary>
     public List<string> BaitOptions { get; } =
         Enum.GetValues<BaitChoice>().Select(SettingsSummary.BaitName).ToList();
@@ -71,7 +71,7 @@ public class AutomationViewModel : ObservableObject, IPageViewModel
         ? "Before each cast"
         : "Save your fishing spot on Home first");
 
-    // ===== Refill Common bait =====
+    // Refill Common bait
     public bool AutoRefillBait
     {
         get => F.AutoRefillBait;
@@ -116,7 +116,7 @@ public class AutomationViewModel : ObservableObject, IPageViewModel
         set => Update(f => f with { RefillAmount = (int)Math.Clamp(value, 1, 300) }, nameof(RefillAmount));
     }
 
-    // ===== Sell fish =====
+    // Sell fish
     public bool AutoSellFish
     {
         get => F.AutoSellFish;
@@ -129,7 +129,7 @@ public class AutomationViewModel : ObservableObject, IPageViewModel
         set => Update(f => f with { SellEveryCatches = (int)Math.Max(1, value) }, nameof(SellEveryCatches));
     }
 
-    // ===== Auto Craft =====
+    // Auto Craft
     public bool AutoCraft
     {
         get => F.AutoCraft;

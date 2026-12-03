@@ -11,8 +11,8 @@ public sealed record ReelReading(
 
 /// <summary>
 /// Deteksi minigame reel dari piksel (meniru PerfectVisualReelController asli, tanpa kalibrasi):
-/// cari pasangan bar vertikal bertrek gelap — kiri berisi biru, kanan (offset 2–15% tinggi
-/// client) berisi hijau — lalu klasifikasi per baris di bar kiri. Pure, tanpa I/O.
+/// cari pasangan bar vertikal bertrek gelap: kiri berisi biru, kanan (offset 2–15% tinggi
+/// client) berisi hijau; lalu klasifikasi per baris di bar kiri. Pure, tanpa I/O.
 /// </summary>
 public static class ReelBarAnalyzer
 {

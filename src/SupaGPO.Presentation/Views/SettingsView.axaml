@@ -43,7 +43,7 @@
   </UserControl.Styles>
 
   <Grid ColumnDefinitions="*,16,*">
-    <!-- ===== Left: overlay + hotkey ===== -->
+    <!-- Left: overlay + hotkey -->
     <StackPanel Spacing="16">
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="16">
@@ -97,7 +97,7 @@
       </Border>
     </StackPanel>
 
-    <!-- ===== Right: offsets + advanced ===== -->
+    <!-- Right: offsets + advanced -->
     <StackPanel Grid.Column="2" Spacing="16">
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="14">

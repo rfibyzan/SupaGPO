@@ -7,7 +7,7 @@ namespace SupaGPO.Core.Process;
 
 /// <summary>
 /// Attaches to RobloxPlayerBeta by process name (newest first), opens a read handle, and keeps it.
-/// "Roblox not running" is a normal state — never throws.
+/// "Roblox not running" is a normal state, never throws.
 /// Mirrors heritage RobloxProcessLocator: OrderByDescending(StartTime).First.
 /// </summary>
 public sealed class ProcessAttacher : IDisposable

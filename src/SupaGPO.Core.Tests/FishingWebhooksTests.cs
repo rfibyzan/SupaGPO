@@ -9,7 +9,7 @@ public class FishingWebhooksTests
     private const string Url = "https://discord.com/api/webhooks/1/abc";
     private static long Min(double m) => (long)(m * 60_000);
 
-    // ===== embeds =====
+    // embeds
 
     [Fact]
     public void Report_FieldsAndDeltas()
@@ -49,7 +49,7 @@ public class FishingWebhooksTests
         Assert.Equal("4,000 (-1,000)", e.Fields![1].Value);
     }
 
-    // ===== notifier =====
+    // notifier
 
     private sealed class Rig
     {

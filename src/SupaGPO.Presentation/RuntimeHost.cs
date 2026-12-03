@@ -432,7 +432,7 @@ public sealed class RuntimeHost : IDisposable
         return (ok, msg);
     }
 
-    // ===== Fishing setup / Auto Craft route / GUI dump =====
+    // Fishing setup / Auto Craft route / GUI dump
 
     private readonly string _settingsDir;
     private RecordedFishingRoute? _routeCache;
@@ -501,7 +501,7 @@ public sealed class RuntimeHost : IDisposable
         _ => "No route: Auto Craft cannot run",
     };
 
-    // ===== Paths found by the pathfinder (when the built-in route does not fit the spot) =====
+    // Paths found by the pathfinder (when the built-in route does not fit the spot)
 
     private WorldGeometryReader _geometry = null!;
     private SenLocator _sen = null!;
@@ -573,7 +573,7 @@ public sealed class RuntimeHost : IDisposable
         };
     }
 
-    // ===== Route recording: walk from the fishing spot to Blacksmith Sen =====
+    // Route recording: walk from the fishing spot to Blacksmith Sen
 
     private SenCraftGui _senGui = null!;
     private readonly RouteRecorder _recorder = new();

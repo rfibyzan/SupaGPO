@@ -37,7 +37,7 @@ internal static partial class NativeMethods
     public static partial bool QueryFullProcessImageName(nint process, uint flags,
         [Out] ushort[] exeName, ref uint size);
 
-    // ===== GDI screen capture (untuk visual reel detection) =====
+    // GDI screen capture (untuk visual reel detection)
 
     public const int Srccopy = 0x00CC0020;
     public const int DiRgbColors = 0;
@@ -75,7 +75,7 @@ internal static partial class NativeMethods
     public static partial bool DeleteObject(nint hgdiobj);
 }
 
-/// <summary>BITMAPINFO untuk GetDIBits (32 bpp, DIB_RGB_COLORS — bmiColors tidak dipakai).</summary>
+/// <summary>BITMAPINFO untuk GetDIBits (32 bpp, DIB_RGB_COLORS; bmiColors tidak dipakai).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct BitmapInfoHeader
 {

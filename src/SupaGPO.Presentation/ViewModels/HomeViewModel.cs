@@ -58,7 +58,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
 
     private FishingSettings Fishing => _host.Settings.Fishing;
 
-    // ===== Session =====
+    // Session
     public bool Running => _host.Macro.Running;
     public string ToggleText => Running ? "Stop fishing" : "Start fishing";
     public string Hotkey => _host.Settings.General.MacroHotkey;
@@ -78,7 +78,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     public double Progress => Math.Clamp(_host.Macro.LastProgress * 100, 0, 100);
     public string ProgressText => $"{Progress:0}%";
 
-    // ===== Setup =====
+    // Setup
     private string? _offsetsStatus;
 
     public bool RobloxReady => _host.IsAttached;
@@ -105,7 +105,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
         }
     }
 
-    // ===== Automations =====
+    // Automations
     public bool AutoRefillBait
     {
         get => Fishing.AutoRefillBait;
@@ -128,7 +128,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     public string SellText => SettingsSummary.Sell(Fishing);
     public string CraftText => SettingsSummary.Craft(Fishing);
 
-    // ===== Overlay =====
+    // Overlay
     public bool ShowOverlay
     {
         get => _host.OverlayVisible;

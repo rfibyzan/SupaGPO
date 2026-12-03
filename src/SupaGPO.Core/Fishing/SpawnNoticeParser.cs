@@ -12,7 +12,7 @@ public sealed record SpawnNotice(string Kind, string? Location, string Raw)
 }
 
 /// <summary>
-/// Parser feed teks Roblox untuk spawn notice — meniru asli (REA: template frozen
+/// Parser feed teks Roblox untuk spawn notice, meniru asli (REA: template frozen
 /// string "A fruit has spawned at …", VA 0x141CDC6F2). Pure & tolerant: baris yang
 /// tidak cocok template dilewatkan apa adanya; tidak pernah throw.
 /// </summary>
@@ -41,7 +41,7 @@ public static class SpawnNoticeParser
         if (lower.TrimEnd('.', '!', '…', ' ').Equals(FruitSpawnNoLoc, StringComparison.Ordinal))
             return new SpawnNotice("fruit-spawn", null, text);
 
-        // Baris lain (chat, system notice lain) — lewatkan apa adanya.
+        // Baris lain (chat, system notice lain): lewatkan apa adanya.
         return new SpawnNotice("raw", null, text);
     }
 

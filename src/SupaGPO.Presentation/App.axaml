@@ -127,7 +127,7 @@
       <Setter Property="FontSize" Value="13" />
     </Style>
 
-    <!-- ===== Surfaces ===== -->
+    <!-- Surfaces -->
     <Style Selector="Border.card">
       <Setter Property="Background" Value="{DynamicResource Sh.Bg}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Sh.Border}" />
@@ -223,7 +223,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- ===== Text ===== -->
+    <!-- Text -->
     <!-- Finger Paint has one weight: display text stays Normal (a synthesized bold smears the brush strokes) -->
     <Style Selector="TextBlock.display">
       <Setter Property="FontFamily" Value="{DynamicResource Sh.Display}" />
@@ -266,7 +266,7 @@
       <Setter Property="FontWeight" Value="Normal" />
     </Style>
 
-    <!-- ===== Buttons: default = outline ===== -->
+    <!-- Buttons: default = outline -->
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="BorderThickness" Value="1" />
@@ -363,7 +363,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
     </Style>
 
-    <!-- ===== Inputs ===== -->
+    <!-- Inputs -->
     <Style Selector="ToggleSwitch">
       <Setter Property="OnContent" Value="" />
       <Setter Property="OffContent" Value="" />
@@ -393,7 +393,7 @@
       <Setter Property="MaxWidth" Value="260" />
     </Style>
 
-    <!-- ===== Tabs (segmented) ===== -->
+    <!-- Tabs (segmented) -->
     <!-- The main tabs are announced as tabs, not as a list -->
     <Style Selector="ListBox.tabs">
       <Setter Property="AutomationProperties.ControlTypeOverride" Value="Tab" />

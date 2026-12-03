@@ -35,7 +35,7 @@ public sealed class ColorFrame
 /// <summary>Seam layar game: area client jendela Roblox + capture warna. Tolerant: null bila gagal.</summary>
 public interface IGameScreen
 {
-    /// <summary>Handle jendela Roblox (0 bila belum diketahui) — untuk klik koordinat client.</summary>
+    /// <summary>Handle jendela Roblox (0 bila belum diketahui), untuk klik koordinat client.</summary>
     nint Handle { get; }
     PixelRect? GetClientRect(int processId);
     ColorFrame? Capture(PixelRect screenRect);

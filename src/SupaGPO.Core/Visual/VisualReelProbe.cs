@@ -8,7 +8,7 @@ public sealed record VisualReelConfig(bool Enabled, int X, int Y, int W, int H, 
 
 /// <summary>
 /// Probe reel visual: capture region layar (dengan cache 100 ms), bandingkan dengan
-/// template terkalibrasi. Hasil bool? — true/false = sinyal yakin, null = tidak
+/// template terkalibrasi. Hasil bool?: true/false = sinyal yakin, null = tidak
 /// terkonfigurasi / capture gagal → pemanggil jatuh ke fallback memori. Meniru peran
 /// PerfectVisualReelController pada Grand Piece.exe (temuan REA).
 /// </summary>

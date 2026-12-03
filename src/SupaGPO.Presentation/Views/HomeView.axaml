@@ -5,7 +5,7 @@
              x:Class="SupaGPO.Presentation.Views.HomeView">
 
   <Grid ColumnDefinitions="*,16,300">
-    <!-- ===== Left: session + automations ===== -->
+    <!-- Left: session + automations -->
     <StackPanel Spacing="16">
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="16">
@@ -105,7 +105,7 @@
       </Border>
     </StackPanel>
 
-    <!-- ===== Right: setup + overlay ===== -->
+    <!-- Right: setup + overlay -->
     <StackPanel Grid.Column="2" Spacing="16">
       <Border Classes="card">
         <StackPanel>

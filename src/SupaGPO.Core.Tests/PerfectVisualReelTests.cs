@@ -95,7 +95,7 @@ public class PerfectVisualReelTests
         Assert.True(sumErr / n < 0.08, $"mean |fish-bar| = {sumErr / n:F3}");
     }
 
-    // ===== memory reader =====
+    // memory reader
 
     private sealed class FishingGui
     {
@@ -183,7 +183,7 @@ public class PerfectVisualReelTests
     [InlineData("Fishing", false)]
     public void CompletedText(string text, bool done) => Assert.Equal(done, FishingUiReader.IsCompletedText(text));
 
-    // ===== macro =====
+    // macro
 
     private static readonly FishingUiReading Active = new(true, 0x5000, 0.6f, 0.3f, 0.2f); // fish above bar
 
@@ -326,7 +326,7 @@ public class PerfectVisualReelTests
         macro.Stop();
     }
 
-    // ===== bait =====
+    // bait
 
     [Theory]
     [InlineData("x12", 12)]

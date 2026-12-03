@@ -9,7 +9,7 @@ public enum RouteWalkStatus { Idle, Walking, Arrived, Stuck, NoPosition }
 /// Follows a waypoint list with the camera left untouched, like the original's "fixed-camera WASD":
 /// each tick the direction to the next waypoint is projected onto the camera's forward/right axes
 /// and the matching W/A/S/D combination (8 directions) is held. No camera turning, no jumping
-/// ("Route test stuck … stopped; no camera turning or jumping") — a stall fails the walk instead.
+/// ("Route test stuck … stopped; no camera turning or jumping"): a stall fails the walk instead.
 /// </summary>
 public sealed class RouteWalker
 {

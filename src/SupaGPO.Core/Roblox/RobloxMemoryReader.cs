@@ -18,7 +18,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
     private readonly RawMemory _memory = new();
     internal OffsetsSnapshot _offsets;
 
-    /// <summary>Swap snapshot offsets saat reload/download — sensor membaca lewat reader.</summary>
+    /// <summary>Swap snapshot offsets saat reload/download; sensor membaca lewat reader.</summary>
     public OffsetsSnapshot OffsetsSnapshot
     {
         get => _offsets;
@@ -71,7 +71,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         _attacher.Detach();
     }
 
-    // ===== validasi alamat instance =====
+    // validasi alamat instance
 
     /// <summary>Alamat instance valid: 0xFFFF < addr < 0x800000000000.</summary>
     public static bool IsValidInstance(long address) =>
@@ -126,9 +126,9 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         catch { return false; }
     }
 
-    // ===== flat reads di module base (offsets-driven, sesuai desain Grand Piece.exe) =====
+    // flat reads di module base (offsets-driven, sesuai desain Grand Piece.exe)
     // Jalur utama sensor asli: nilai dibaca langsung di exeBase + offset key dari
-    // offsets.json — tanpa tree-walk instance by-name. Kunci GPO-spesifik tidak ada di
+    // offsets.json, tanpa tree-walk instance by-name. Kunci GPO-spesifik tidak ada di
     // dump publik sehingga jalur ini inert sampai provider mengirimkannya; tidak pernah throw.
 
     public bool TryReadModuleByte(string offsetKey, out byte value)
@@ -157,7 +157,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
 
     /// <summary>
     /// Versi build Roblox yang di-attach: nama folder "version-…" dari path image proses
-    /// (QueryFullProcessImageName — andal juga untuk launcher pihak ketiga seperti Fishstrap,
+    /// (QueryFullProcessImageName: andal juga untuk launcher pihak ketiga seperti Fishstrap,
     /// dipakai pola RobloxInstallProbe SupaZero; fallback Process.MainModule). null bila gagal.
     /// Dipakai untuk version check terhadap OffsetsSnapshot.RobloxVersion.
     /// </summary>
@@ -188,7 +188,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         catch { return null; }
     }
 
-    // ====== resolusi offset (dot-notation) =====
+    // resolusi offset (dot-notation)
 
     public bool TryResolve(string name, out long offset) => _offsets.TryResolve(name, out offset);
 
@@ -221,7 +221,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         catch { return string.Empty; }
     }
 
-    // ===== rantai engine (kamera live; offset per-instance dari dump nyata) =====
+    // rantai engine (kamera live; offset per-instance dari dump nyata)
 
     /// <summary>DataModel: exeBase + FakeDataModel.Pointer → FakeData → +RealDataModel → DataModel.</summary>
     /// <remarks>
@@ -288,7 +288,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         _attached = true;
     }
 
-    // ===== Roblox string reader (UTF-16, std::string layout) =====
+    // Roblox string reader (UTF-16, std::string layout)
 
     public bool TryReadBytes(long address, int count, out byte[] value)
     {
@@ -312,7 +312,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
         return len == 0 ? string.Empty : Encoding.Unicode.GetString(bytes, 0, len);
     }
 
-    // ===== module base helper =====
+    // module base helper
 
     private static long MainModuleBase(int pid)
     {
@@ -331,7 +331,7 @@ public sealed class RobloxMemoryReader : IDisposable, IRobloxMemory
     public void Dispose() => Detach();
 }
 
-/// <summary>Lookup descendant murni (tanpa memori proses) untuk tes — port dari Inst_FindDescendantWhere.</summary>
+/// <summary>Lookup descendant murni (tanpa memori proses) untuk tes (port dari Inst_FindDescendantWhere).</summary>
 public static class InstanceDescendantSearch
 {
     public const int MaxIterations = 60000;

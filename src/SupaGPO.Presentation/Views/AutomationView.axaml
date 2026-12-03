@@ -27,7 +27,7 @@
   </UserControl.Styles>
 
   <Grid ColumnDefinitions="*,16,*">
-    <!-- ===== Left ===== -->
+    <!-- Left -->
     <StackPanel Spacing="16">
       <Border Classes="card" Padding="20,16,20,10">
         <StackPanel>
@@ -105,7 +105,7 @@
       </Border>
     </StackPanel>
 
-    <!-- ===== Right ===== -->
+    <!-- Right -->
     <StackPanel Grid.Column="2" Spacing="16">
       <Border Classes="card" Padding="20,16,20,10">
         <StackPanel>

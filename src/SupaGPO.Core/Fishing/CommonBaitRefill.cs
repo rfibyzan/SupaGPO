@@ -87,7 +87,6 @@ public sealed class BaitShopGui(RobloxInstances inst, Func<long> localPlayer, Fi
         return null;
     }
 
-    /// <summary>Dialogue text: the texts under Frame/ImageLabel/desc, joined.</summary>
     /// <summary>
     /// Dialogue text under Frame/ImageLabel/desc. GPO renders it as one TextLabel per word group
     /// (desc/Line001/Container/Group001 "Would you like to purchase ", Group013 "Common Fish", …), so every

@@ -139,7 +139,7 @@ public sealed class RobloxInstances(IRobloxMemory memory)
         return cur;
     }
 
-    // ===== BasePart / Camera / Gui =====
+    // BasePart / Camera / Gui
 
     private static bool Sane(float v) => float.IsFinite(v) && MathF.Abs(v) < 1e6f;
 

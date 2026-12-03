@@ -781,7 +781,7 @@ public sealed class GpoSupplyCycleRunner
                 return false;
         }
 
-        // 1. Beli Common Bait (Cek ProximityPrompt dulu; jika belum terdeteksi, jalan mendekati penjual)
+        // Beli Common Bait (Cek ProximityPrompt dulu; jika belum terdeteksi, jalan mendekati penjual)
         if (buyCommonBait && _navigator.Settings.HasCommonBaitSpot)
         {
             bool ready = await _navigator.EnsurePromptOrNavigateAsync(
@@ -794,7 +794,7 @@ public sealed class GpoSupplyCycleRunner
                 await _onBuyCommonBaitInteract();
         }
 
-        // 2. Lokasi Jual Ikan
+        // Lokasi Jual Ikan
         if (sellFish && _navigator.Settings.HasSellFishSpot)
         {
             bool ready = await _navigator.EnsurePromptOrNavigateAsync(
@@ -807,7 +807,7 @@ public sealed class GpoSupplyCycleRunner
                 await _onSellFishInteract();
         }
 
-        // 3. Lokasi Craft Legendary Bait
+        // Lokasi Craft Legendary Bait
         if (craftLegendaryBait && _navigator.Settings.HasCraftBaitSpot)
         {
             bool ready = await _navigator.EnsurePromptOrNavigateAsync(
@@ -820,7 +820,7 @@ public sealed class GpoSupplyCycleRunner
                 await _onCraftLegendaryBaitInteract();
         }
 
-        // 4. Kembali ke Lokasi Awal Mancing
+        // Kembali ke Lokasi Awal Mancing
         Vector3? currentPos = _getPosition();
         if (currentPos != null)
         {

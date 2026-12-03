@@ -4,7 +4,7 @@ namespace SupaGPO.Core.Tests;
 
 /// <summary>
 /// Format wrapper provider (RbxDumperV2): offset asli = JSON string ter-escape di
-/// properti "Offsets", metadata "Roblox Version" di root — persis file live
+/// properti "Offsets", metadata "Roblox Version" di root, persis file live
 /// %APPDATA%\SupaGPO\offsets.json.
 /// </summary>
 public class OffsetsWrapperTests

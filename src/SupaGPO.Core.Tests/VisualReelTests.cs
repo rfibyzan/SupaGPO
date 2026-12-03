@@ -192,7 +192,7 @@ public class VisualReelProbeTests
         var probe = Make(src, new VisualReelConfig(true, 0, 0, 2, 2, 70), det, () => now);
         Assert.True(probe.Probe());
         Assert.True(probe.Probe());
-        Assert.Equal(1, src.Calls); // cache hit — tidak capture ulang
+        Assert.Equal(1, src.Calls); // cache hit, tidak capture ulang
         now += 200;
         Assert.True(probe.Probe());
         Assert.Equal(2, src.Calls); // lewat 100 ms → capture baru
@@ -225,7 +225,7 @@ public class VisualReelCompositeTests
     public void Visual_match_true_wins_without_roblox()
     {
         var (s, _) = MakeSensors(200, Fill(16, 200));
-        Assert.True(s.ReelActive); // tidak ada Roblox, tidak ada offset — visual tetap jalan
+        Assert.True(s.ReelActive); // tidak ada Roblox, tidak ada offset: visual tetap jalan
     }
 
     [Fact]
