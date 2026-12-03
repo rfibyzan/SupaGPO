@@ -12,4 +12,9 @@
     <InternalsVisibleTo Include="SupaGPO.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Fishing\Routes\sen-route.json" Condition="Exists('Fishing\Routes\sen-route.json')"
+                      LogicalName="SupaGPO.Core.Fishing.Routes.sen-route.json" />
+  </ItemGroup>
+
 </Project>

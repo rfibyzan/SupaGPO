@@ -27,6 +27,18 @@ public sealed class RecordedFishingRoute
         PlaceId = placeId;
     }
 
+    /// <summary>Manifest name of the route to Blacksmith Sen that ships with the app.</summary>
+    public const string BuiltInResource = "SupaGPO.Core.Fishing.Routes.sen-route.json";
+
+    /// <summary>The built-in route to Blacksmith Sen; null when this build does not carry one or it is invalid.</summary>
+    public static RecordedFishingRoute? LoadBuiltIn()
+    {
+        using var stream = typeof(RecordedFishingRoute).Assembly.GetManifestResourceStream(BuiltInResource);
+        if (stream is null) return null;
+        using var reader = new StreamReader(stream);
+        return Parse(reader.ReadToEnd());
+    }
+
     public static RecordedFishingRoute? LoadFromFile(string path)
     {
         try { return File.Exists(path) ? Parse(File.ReadAllText(path)) : null; }
