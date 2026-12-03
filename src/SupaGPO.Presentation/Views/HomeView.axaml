@@ -23,7 +23,7 @@
           </Grid>
 
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Classes="primary" Command="{Binding ToggleCommand}">
+            <Button AutomationProperties.Name="{Binding ToggleText}" Classes="primary" Command="{Binding ToggleCommand}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{DynamicResource Sh.PrimaryFg}"
                            VerticalAlignment="Center" IsVisible="{Binding Running}" />
@@ -80,7 +80,7 @@
                 <TextBlock Text="Refill Common bait" Classes="strong" />
                 <TextBlock Text="{Binding RefillText}" Classes="desc" />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoRefillBait}" />
+              <ToggleSwitch AutomationProperties.Name="Refill Common bait" Grid.Column="1" IsChecked="{Binding AutoRefillBait}" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -89,7 +89,7 @@
                 <TextBlock Text="Sell fish" Classes="strong" />
                 <TextBlock Text="{Binding SellText}" Classes="desc" />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSellFish}" />
+              <ToggleSwitch AutomationProperties.Name="Sell fish" Grid.Column="1" IsChecked="{Binding AutoSellFish}" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -98,7 +98,7 @@
                 <TextBlock Text="Auto Craft Legendary bait" Classes="strong" />
                 <TextBlock Text="{Binding CraftText}" Classes="desc" />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCraft}" />
+              <ToggleSwitch AutomationProperties.Name="Auto Craft Legendary bait" Grid.Column="1" IsChecked="{Binding AutoCraft}" />
             </Grid>
           </Border>
         </StackPanel>
@@ -190,7 +190,7 @@
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Overlay" Classes="h-section" VerticalAlignment="Center" />
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowOverlay}" />
+            <ToggleSwitch AutomationProperties.Name="Overlay" Grid.Column="1" IsChecked="{Binding ShowOverlay}" />
           </Grid>
           <TextBlock Text="{Binding OverlayText}" Classes="desc" />
           <Button Content="Change position" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

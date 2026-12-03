@@ -15,6 +15,43 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         HookHelpButtons();
+        HookNumberBoxes();
+    }
+
+    /// <summary>
+    /// A number box drops a typed value outside its range and goes back to the old one. While the typed value is out
+    /// of range a tip under the box says the range, so that change is not a surprise.
+    /// </summary>
+    private static void HookNumberBoxes()
+    {
+        Avalonia.Controls.TextBox.TextChangedEvent.AddClassHandler<Avalonia.Controls.TextBox>((tb, _) =>
+        {
+            if (tb.TemplatedParent is not Avalonia.Controls.NumericUpDown box || !tb.IsFocused) return;
+            var format = box.NumberFormat ?? System.Globalization.CultureInfo.CurrentCulture.NumberFormat;
+            bool outOfRange = !string.IsNullOrWhiteSpace(tb.Text)
+                && (!decimal.TryParse(tb.Text, System.Globalization.NumberStyles.Number, format, out decimal v)
+                    || v < box.Minimum || v > box.Maximum);
+            ShowRange(box, outOfRange);
+        });
+        Avalonia.Input.InputElement.LostFocusEvent.AddClassHandler<Avalonia.Controls.TextBox>((tb, _) =>
+        {
+            if (tb.TemplatedParent is Avalonia.Controls.NumericUpDown box) ShowRange(box, false);
+        });
+    }
+
+    private static void ShowRange(Avalonia.Controls.NumericUpDown box, bool show)
+    {
+        if (show)
+        {
+            Avalonia.Controls.ToolTip.SetTip(box, $"Enter a number from {box.Minimum:0} to {box.Maximum:0}");
+            Avalonia.Controls.ToolTip.SetPlacement(box, Avalonia.Controls.PlacementMode.Bottom);
+            Avalonia.Controls.ToolTip.SetIsOpen(box, true);
+        }
+        else if (Avalonia.Controls.ToolTip.GetTip(box) is not null)
+        {
+            Avalonia.Controls.ToolTip.SetIsOpen(box, false);
+            Avalonia.Controls.ToolTip.SetTip(box, null);
+        }
     }
 
     /// <summary>

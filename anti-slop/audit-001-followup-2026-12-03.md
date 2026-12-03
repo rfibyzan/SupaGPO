@@ -82,3 +82,15 @@ Not part of the approved numbers, so not fixed. Tell me which to fix.
 17. **R-27 · out-of-range numbers go back without a word.** Typing 3 in a 5–240 box silently returns the old value.
     Fix: a hint under the box ("5 to 240 minutes") while the typed value is out of range, or keep it as is: no wrong
     value is ever saved.
+
+## New findings fixed
+
+The owner asked to fix 14–17. Build passes; Core tests 385/385. Checked again in the running app through UI
+Automation (keys posted to the SupaGPO window only).
+
+| # | Fix | Check |
+|---|---|---|
+| 14 | `AutomationProperties.Name` on every switch, number box, text box and the bait list, named after its row; the Start button reads its own text ("Start fishing" / "Stop fishing"); the hotkey button reads "Start / stop hotkey F1, change" (or "press a key, Esc cancels" while binding); a number box passes its name to the text field inside it | Unnamed buttons, edits and lists on the four tabs: 0 of 69 |
+| 15 | `SecretTextBox` (Views/SecretTextBox.cs) for the webhook URL: its automation peer returns no value while the text shows dots | Value read through UI Automation: empty |
+| 16 | Round focus ring on the "?" button, drawn outside it (the adorner is not clipped to the 20 × 20 button) | Zoomed capture after a Tab |
+| 17 | While a typed number is outside the box's range, a tip under it says "Enter a number from 5 to 240" (the box's own range); it closes when the value fits or focus leaves | Typed 3 in the report minutes: tip shown; typed 30: tip gone; saved value 30 |

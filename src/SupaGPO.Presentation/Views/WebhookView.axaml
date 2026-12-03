@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
              xmlns:net="clr-namespace:SupaGPO.Core.Net;assembly=SupaGPO.Core"
+             xmlns:local="using:SupaGPO.Presentation.Views"
              x:DataType="vm:WebhookViewModel"
              x:Class="SupaGPO.Presentation.Views.WebhookView">
 
@@ -22,8 +23,9 @@
           </StackPanel>
           <Grid ColumnDefinitions="*,8,Auto">
             <!-- Masked unless focused: the URL is a secret and players often stream -->
-            <TextBox Text="{Binding WebhookUrl}" PasswordChar="•" RevealPassword="{Binding $self.IsFocused}"
-                     Watermark="https://discord.com/api/webhooks/…" />
+            <local:SecretTextBox AutomationProperties.Name="Discord webhook URL" Text="{Binding WebhookUrl}"
+                                 PasswordChar="•" RevealPassword="{Binding $self.IsFocused}"
+                                 Watermark="https://discord.com/api/webhooks/…" />
             <Button Grid.Column="2" Content="Send test" Command="{Binding TestCommand}" />
           </Grid>
           <TextBlock Text="{Binding Status}" Classes="hint" IsVisible="{Binding HasStatus}" />
@@ -36,13 +38,13 @@
           <Border Classes="row">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Fishing starts" Classes="label" />
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FishingStarted}" />
+              <ToggleSwitch AutomationProperties.Name="Fishing starts" Grid.Column="1" IsChecked="{Binding FishingStarted}" />
             </Grid>
           </Border>
           <Border Classes="row">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Fishing stops" Classes="label" />
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FishingStopped}" />
+              <ToggleSwitch AutomationProperties.Name="Fishing stops" Grid.Column="1" IsChecked="{Binding FishingStopped}" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -51,7 +53,7 @@
                 <TextBlock Text="Every catch" Classes="label" />
                 <Button Classes="help" ToolTip.Tip="One message per fish. Busy channels fill up fast: the status report is usually enough." />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding CatchNotify}" />
+              <ToggleSwitch AutomationProperties.Name="Every catch" Grid.Column="1" IsChecked="{Binding CatchNotify}" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -60,7 +62,7 @@
                 <TextBlock Text="A devil fruit spawns" Classes="label" />
                 <TextBlock Text="{Binding FruitSpawnStatus}" Classes="hint" />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding FruitSpawnNotifier}" />
+              <ToggleSwitch AutomationProperties.Name="A devil fruit spawns" Grid.Column="1" IsChecked="{Binding FruitSpawnNotifier}" />
             </Grid>
           </Border>
         </StackPanel>
@@ -75,12 +77,12 @@
             <TextBlock Text="Status report" Classes="h-section" />
             <TextBlock Text="Sent while fishing is running" Classes="desc" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsChecked="{Binding StatusReport}" VerticalAlignment="Top" />
+          <ToggleSwitch AutomationProperties.Name="Status report" Grid.Column="1" IsChecked="{Binding StatusReport}" VerticalAlignment="Top" />
         </Grid>
         <Border Classes="row" IsEnabled="{Binding StatusReport}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Every" Classes="label" />
-            <NumericUpDown Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="140"
+            <NumericUpDown AutomationProperties.Name="Status report every, minutes" Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="140"
                            Minimum="5" Maximum="240" Value="{Binding StatusReportMinutes}">
               <NumericUpDown.InnerRightContent>
                 <TextBlock Text="minutes" Foreground="{DynamicResource Sh.FgSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />

@@ -115,6 +115,8 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
     public string Hotkey => _host.MacroHotkey;
     public bool BindingKey => _bindingKey;
     public string HotkeyButtonText => _bindingKey ? "Press a key… (Esc cancels)" : "Change";
+    /// <summary>What a screen reader says for the hotkey button.</summary>
+    public string HotkeyAccessibleName => _bindingKey ? "Start / stop hotkey: press a key, Esc cancels" : $"Start / stop hotkey {Hotkey}, change";
 
     private void BeginKeybindCapture()
     {
@@ -152,6 +154,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         OnPropertyChanged(nameof(Hotkey));
         OnPropertyChanged(nameof(BindingKey));
         OnPropertyChanged(nameof(HotkeyButtonText));
+        OnPropertyChanged(nameof(HotkeyAccessibleName));
     }
 
     // ===== Offsets =====
@@ -257,7 +260,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
         RaiseOffsets();
         RaiseOverlay();
         OnPropertyChanged(nameof(ShowOverlay));
-        if (!_bindingKey) OnPropertyChanged(nameof(Hotkey));
+        if (!_bindingKey) { OnPropertyChanged(nameof(Hotkey)); OnPropertyChanged(nameof(HotkeyAccessibleName)); }
         RaiseRoute();
         // A recording that stopped by itself at Sen reports its result here.
         if (_wasRecording && !_host.RecordingRoute) ToolStatus = _host.RouteRecordStatus;

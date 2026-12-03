@@ -38,7 +38,7 @@
           <Border Classes="row">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Bait" Classes="label" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding BaitOptions}" SelectedIndex="{Binding BaitIndex}" Width="180" />
+              <ComboBox AutomationProperties.Name="Bait" Grid.Column="1" ItemsSource="{Binding BaitOptions}" SelectedIndex="{Binding BaitIndex}" Width="180" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -47,13 +47,13 @@
                 <TextBlock Text="Rod slot" Classes="label" />
                 <Button Classes="help" ToolTip.Tip="The hotbar key (1–9) that holds your fishing rod." />
               </StackPanel>
-              <NumericUpDown Grid.Column="1" Classes="num short" Minimum="1" Maximum="9" Value="{Binding RodSlot}" />
+              <NumericUpDown AutomationProperties.Name="Rod slot" Grid.Column="1" Classes="num short" Minimum="1" Maximum="9" Value="{Binding RodSlot}" />
             </Grid>
           </Border>
           <Border Classes="row">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Recast if no bite after" Classes="label" />
-              <NumericUpDown Grid.Column="1" Classes="num short" Minimum="5" Maximum="120" Value="{Binding BiteTimeoutSec}">
+              <NumericUpDown AutomationProperties.Name="Recast if no bite after, seconds" Grid.Column="1" Classes="num short" Minimum="5" Maximum="120" Value="{Binding BiteTimeoutSec}">
                 <NumericUpDown.InnerRightContent><TextBlock Text="s" Classes="suffix" /></NumericUpDown.InnerRightContent>
               </NumericUpDown>
             </Grid>
@@ -64,7 +64,7 @@
                 <TextBlock Text="Equip the rod when starting" Classes="label" />
                 <Button Classes="help" ToolTip.Tip="Start with the rod put away: pressing the rod slot key takes it out. Leave this off if you start with the rod already in hand." />
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding EquipOnStart}" />
+              <ToggleSwitch AutomationProperties.Name="Equip the rod when starting" Grid.Column="1" IsChecked="{Binding EquipOnStart}" />
             </Grid>
           </Border>
           <Border Classes="row">
@@ -78,7 +78,7 @@
                           Command="{Binding RestoreCameraNowCommand}" IsVisible="{Binding HasSpot}" />
                 </StackPanel>
               </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding RestoreCamera}" />
+              <ToggleSwitch AutomationProperties.Name="Restore the saved camera" Grid.Column="1" IsChecked="{Binding RestoreCamera}" />
             </Grid>
           </Border>
         </StackPanel>
@@ -91,12 +91,12 @@
               <TextBlock Text="Sell fish" Classes="h-section" />
               <TextBlock Text="Common, Rare and Epic. Legendary is kept." Classes="desc" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSellFish}" VerticalAlignment="Top" />
+            <ToggleSwitch AutomationProperties.Name="Sell fish" Grid.Column="1" IsChecked="{Binding AutoSellFish}" VerticalAlignment="Top" />
           </Grid>
           <Border Classes="row" IsEnabled="{Binding AutoSellFish}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="On start, then every" Classes="label" />
-              <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding SellEveryCatches}">
+              <NumericUpDown AutomationProperties.Name="Sell fish on start, then every, catches" Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding SellEveryCatches}">
                 <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
               </NumericUpDown>
             </Grid>
@@ -114,7 +114,7 @@
               <TextBlock Text="Refill Common bait" Classes="h-section" />
               <TextBlock Text="Walks to the bait vendor and buys more" Classes="desc" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoRefillBait}" VerticalAlignment="Top" />
+            <ToggleSwitch AutomationProperties.Name="Refill Common bait" Grid.Column="1" IsChecked="{Binding AutoRefillBait}" VerticalAlignment="Top" />
           </Grid>
           <StackPanel IsEnabled="{Binding AutoRefillBait}">
             <Border Classes="row">
@@ -127,7 +127,7 @@
             <Border Classes="row" IsVisible="{Binding IsRefillLow}">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="At or below" Classes="label" />
-                <NumericUpDown Grid.Column="1" Classes="num" Minimum="0" Maximum="299" Value="{Binding RefillThreshold}">
+                <NumericUpDown AutomationProperties.Name="Refill at or below, bait" Grid.Column="1" Classes="num" Minimum="0" Maximum="299" Value="{Binding RefillThreshold}">
                   <NumericUpDown.InnerRightContent><TextBlock Text="bait" Classes="suffix" /></NumericUpDown.InnerRightContent>
                 </NumericUpDown>
               </Grid>
@@ -135,7 +135,7 @@
             <Border Classes="row" IsVisible="{Binding IsRefillEvery}">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Every" Classes="label" />
-                <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding RefillEvery}">
+                <NumericUpDown AutomationProperties.Name="Refill every, catches" Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding RefillEvery}">
                   <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
                 </NumericUpDown>
               </Grid>
@@ -143,13 +143,13 @@
             <Border Classes="row">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Fill up to 300" Classes="label" />
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding RefillFillToMax}" />
+                <ToggleSwitch AutomationProperties.Name="Fill up to 300" Grid.Column="1" IsChecked="{Binding RefillFillToMax}" />
               </Grid>
             </Border>
             <Border Classes="row" IsVisible="{Binding ShowRefillAmount}">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Amount" Classes="label" />
-                <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="300" Value="{Binding RefillAmount}">
+                <NumericUpDown AutomationProperties.Name="Refill amount, bait" Grid.Column="1" Classes="num" Minimum="1" Maximum="300" Value="{Binding RefillAmount}">
                   <NumericUpDown.InnerRightContent><TextBlock Text="bait" Classes="suffix" /></NumericUpDown.InnerRightContent>
                 </NumericUpDown>
               </Grid>
@@ -165,12 +165,12 @@
               <TextBlock Text="Auto Craft Legendary bait" Classes="h-section" />
               <TextBlock Text="Crafts at Blacksmith Sen and walks back" Classes="desc" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCraft}" VerticalAlignment="Top" />
+            <ToggleSwitch AutomationProperties.Name="Auto Craft Legendary bait" Grid.Column="1" IsChecked="{Binding AutoCraft}" VerticalAlignment="Top" />
           </Grid>
           <Border Classes="row" IsEnabled="{Binding AutoCraft}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Every" Classes="label" />
-              <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding CraftEvery}">
+              <NumericUpDown AutomationProperties.Name="Craft every, catches" Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding CraftEvery}">
                 <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
               </NumericUpDown>
             </Grid>

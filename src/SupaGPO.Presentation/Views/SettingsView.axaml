@@ -52,7 +52,7 @@
               <TextBlock Text="Overlay" Classes="h-section" />
               <TextBlock Text="Status shown on top of Roblox" Classes="desc" />
             </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowOverlay}" VerticalAlignment="Top" />
+            <ToggleSwitch AutomationProperties.Name="Overlay" Grid.Column="1" IsChecked="{Binding ShowOverlay}" VerticalAlignment="Top" />
           </Grid>
           <Grid ColumnDefinitions="Auto,16,*">
             <Border Background="{DynamicResource Sh.Muted}" BorderBrush="{DynamicResource Sh.Input}" BorderThickness="1"
@@ -87,7 +87,7 @@
             <TextBlock Text="Start / stop hotkey" Classes="h-section" />
             <TextBlock Text="Works while Roblox is focused" Classes="desc" />
           </StackPanel>
-          <Button Grid.Column="1" Command="{Binding ChangeHotkeyCommand}">
+          <Button AutomationProperties.Name="{Binding HotkeyAccessibleName}" Grid.Column="1" Command="{Binding ChangeHotkeyCommand}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBlock Text="{Binding Hotkey}" FontWeight="Bold" IsVisible="{Binding !BindingKey}" />
               <TextBlock Text="{Binding HotkeyButtonText}" FontWeight="Normal" Foreground="{DynamicResource Sh.FgMuted}" />
@@ -125,7 +125,7 @@
             <Button Classes="sm" Content="Reload from file" Command="{Binding ReloadOffsetsCommand}" />
           </StackPanel>
           <Expander Header="Source URL…">
-            <TextBox Text="{Binding OffsetsUrl}" Watermark="https://…/offsets.json" />
+            <TextBox AutomationProperties.Name="Offsets source URL" Text="{Binding OffsetsUrl}" Watermark="https://…/offsets.json" />
           </Expander>
           <TextBlock Text="{Binding OffsetsStatus}" Classes="hint" IsVisible="{Binding HasOffsetsStatus}" />
         </StackPanel>
@@ -168,11 +168,11 @@
                            Text="Used only when the game's bait vendor cannot be found: walks toward a spot you saved." />
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="Walk to the bait vendor" Classes="label" FontSize="13" />
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoWalkToBait}" />
+                  <ToggleSwitch AutomationProperties.Name="Walk to the bait vendor" Grid.Column="1" IsChecked="{Binding AutoWalkToBait}" />
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="Give up walking after" Classes="label" FontSize="13" />
-                  <NumericUpDown Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="110"
+                  <NumericUpDown AutomationProperties.Name="Give up walking after, seconds" Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="110"
                                  Minimum="5" Maximum="120" Value="{Binding WalkTimeoutSec}">
                     <NumericUpDown.InnerRightContent>
                       <TextBlock Text="s" Foreground="{DynamicResource Sh.FgSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />

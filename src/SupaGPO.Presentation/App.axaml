@@ -339,6 +339,14 @@
       <Setter Property="ToolTip.Placement" Value="Bottom" />
       <Setter Property="Margin" Value="6,0,0,0" />
       <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+      <!-- a round ring for the round button (the stock ring is square); it sits outside the button, so no clip -->
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate>
+          <Border AdornerLayer.IsClipEnabled="False" Margin="-3" CornerRadius="13" BorderThickness="2" BorderBrush="{DynamicResource SystemControlFocusVisualPrimaryBrush}">
+            <Border CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource SystemControlFocusVisualSecondaryBrush}" />
+          </Border>
+        </FocusAdornerTemplate>
+      </Setter>
     </Style>
     <Style Selector="Button.help /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -370,6 +378,10 @@
     </Style>
     <Style Selector="TextBox">
       <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <!-- A screen reader lands on the text field inside a number box: it carries the number box's name -->
+    <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+      <Setter Property="AutomationProperties.Name" Value="{Binding $parent[NumericUpDown].(AutomationProperties.Name)}" />
     </Style>
     <Style Selector="ToolTip">
       <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
