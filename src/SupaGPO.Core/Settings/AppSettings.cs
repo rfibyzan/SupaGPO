@@ -73,12 +73,14 @@ public sealed record GeneralSettings(
     public SupaGPO.Core.Overlay.OverlayPlacement Placement => new(OverlayAnchor, OverlayOffsetX, OverlayOffsetY);
 }
 
-/// <summary>Discord webhook events.</summary>
+/// <summary>Discord webhook events; the status report goes out every StatusReportMinutes (5–240) while fishing runs.</summary>
 public sealed record WebhookSettings(
     string WebhookUrl = "",
     bool FishingStarted = true,
     bool FishingStopped = true,
-    bool CatchNotify = true);
+    bool CatchNotify = false,
+    bool StatusReport = true,
+    int StatusReportMinutes = 30);
 
 /// <summary>Offsets source URL.</summary>
 public sealed record OffsetsSettings(string ProviderUrl = OffsetsSettings.DefaultProviderUrl)
