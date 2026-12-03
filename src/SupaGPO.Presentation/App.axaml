@@ -335,6 +335,8 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="ToolTip.ShowDelay" Value="100" />
+      <!-- below the button, not at the pointer: opened from the keyboard the pointer can be anywhere -->
+      <Setter Property="ToolTip.Placement" Value="Bottom" />
       <Setter Property="Margin" Value="6,0,0,0" />
       <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
     </Style>
