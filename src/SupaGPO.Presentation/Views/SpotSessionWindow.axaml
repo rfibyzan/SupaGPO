@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SupaGPO.Presentation.Views.SpotSessionWindow"
+        Title="Fishing spot"
+        SystemDecorations="None"
+        Topmost="True"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        CanResize="False"
+        TransparencyLevelHint="Transparent"
+        Background="#26000000"
+        FontFamily="{DynamicResource Sh.Font}">
+  <!-- Covers Roblox's client area exactly (mockups 09 tap the water, 10 getting ready, 11 move the circle) -->
+  <Canvas x:Name="Surface" Background="Transparent">
+    <Border x:Name="Card" Background="#F209090B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10"
+            Padding="22,14,22,16" IsHitTestVisible="False">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="CardTitle" Classes="display" Foreground="#FAFAFA" FontSize="26" />
+        <TextBlock x:Name="CardBody" Foreground="#A1A1AA" FontSize="13" TextWrapping="Wrap" MaxWidth="460" />
+        <StackPanel x:Name="Steps" Spacing="6" />
+      </StackPanel>
+    </Border>
+
+    <Line x:Name="Link" Stroke="#B3FFFFFF" StrokeThickness="1.5" StrokeDashArray="3,3" IsHitTestVisible="False" />
+    <Ellipse x:Name="OldRing" Width="36" Height="36" Stroke="#B3FFFFFF" StrokeThickness="1" StrokeDashArray="3,3"
+             IsHitTestVisible="False" />
+    <Ellipse x:Name="PointerRing" Width="36" Height="36" Stroke="#E6FFFFFF" StrokeThickness="1.5" StrokeDashArray="3,3"
+             IsHitTestVisible="False" IsVisible="False" />
+    <Panel x:Name="Circle" Width="52" Height="52" Cursor="SizeAll" Background="Transparent">
+      <Ellipse Fill="#33FFFFFF" Stroke="#FFFFFF" StrokeThickness="2.5" />
+      <Ellipse Width="8" Height="8" Fill="#FFFFFF" />
+    </Panel>
+    <Border x:Name="DragTip" Background="#F209090B" CornerRadius="4" Padding="8,2" IsHitTestVisible="False">
+      <TextBlock Text="Drag" Foreground="#FAFAFA" FontSize="12" />
+    </Border>
+  </Canvas>
+</Window>

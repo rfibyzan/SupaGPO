@@ -97,15 +97,16 @@ public partial class App : Application
                 if (Host.OverlayVisible)
                     _overlayWindow.Show();
             };
-            mainWindow.Closed += (_, _) => { _adjustWindow?.Close(); _overlayWindow.Close(); };
+            mainWindow.Closed += (_, _) => { _adjustWindow?.Close(); _spotWindow?.Close(); _overlayWindow.Close(); };
             Host.OverlayVisibilityChanged += visible => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (_adjustWindow is not null) return;   // shown again when placing ends
+                if (_adjustWindow is not null || _spotWindow is not null) return;   // shown again when they close
                 if (visible) _overlayWindow.Show();
                 else _overlayWindow.Hide();
             });
             Host.OverlayPlacementChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _overlayWindow.Place());
             Host.OverlayAdjustRequested += () => Avalonia.Threading.Dispatcher.UIThread.Post(OpenOverlayAdjust);
+            Host.SpotSessionChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(SyncSpotSession);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -113,11 +114,12 @@ public partial class App : Application
 
     private Views.OverlayWindow? _overlayWindow;
     private Views.OverlayAdjustWindow? _adjustWindow;
+    private Views.SpotSessionWindow? _spotWindow;
 
     /// <summary>Hides the overlay and opens drag-to-place mode on Roblox's monitor; the overlay comes back when it closes.</summary>
     private void OpenOverlayAdjust()
     {
-        if (_overlayWindow is null || Host.Macro.Running) return;   // never a full-screen catcher while fishing
+        if (_overlayWindow is null || Host.Macro.Running || Host.SpotSessionOpen) return;   // never a full-screen catcher while fishing or in a spot session
         if (_adjustWindow is not null) { _adjustWindow.Activate(); return; }
         if (Views.OverlayWindow.RobloxArea(_overlayWindow) is not { } area) return;
         _overlayWindow.Hide();
@@ -129,5 +131,23 @@ public partial class App : Application
             _overlayWindow.Place();
         };
         _adjustWindow.Show();
+    }
+
+    /// <summary>Opens, updates or closes the fishing spot session layer; the overlay is hidden while it is open.</summary>
+    private void SyncSpotSession()
+    {
+        if (!Host.SpotSessionOpen) { _spotWindow?.Close(); return; }
+        if (_spotWindow is not null) { _spotWindow.Sync(); return; }
+        if (_overlayWindow is null || Host.RobloxWindowRect is not { } client) { Host.EndSpotSession(); return; }
+        _adjustWindow?.Close();
+        _overlayWindow.Hide();
+        _spotWindow = new Views.SpotSessionWindow(client);
+        _spotWindow.Closed += (_, _) =>
+        {
+            _spotWindow = null;
+            if (Host.OverlayVisible) _overlayWindow.Show();
+            _overlayWindow.Place();
+        };
+        _spotWindow.Show();
     }
 }

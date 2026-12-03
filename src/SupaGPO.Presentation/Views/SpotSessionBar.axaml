@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SupaGPO.Presentation.Views.SpotSessionBar"
+        Title="Fishing spot controls"
+        SystemDecorations="None"
+        Topmost="True"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        CanResize="False"
+        SizeToContent="WidthAndHeight"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        FontFamily="{DynamicResource Sh.Font}">
+  <!-- Its own window so the buttons work while the layer below lets the camera drag through (mockups 09–11) -->
+  <Border Background="#F209090B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="16,8">
+    <StackPanel Orientation="Horizontal" Spacing="14">
+      <TextBlock x:Name="TitleText" Foreground="#FAFAFA" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <TextBlock x:Name="HintText" Foreground="#A1A1AA" FontSize="14" VerticalAlignment="Center" MaxWidth="420"
+                 TextTrimming="CharacterEllipsis" />
+      <Button x:Name="TestCastButton" Content="Test cast" Classes="sm" Click="OnTestCast"
+              ToolTip.Tip="Cast at the circle, then take the line back" />
+      <Button Content="Cancel" Classes="ghost" Click="OnCancel" />
+      <Button x:Name="SaveButton" Content="Save" Classes="primary sm" Click="OnSave" />
+    </StackPanel>
+  </Border>
+</Window>

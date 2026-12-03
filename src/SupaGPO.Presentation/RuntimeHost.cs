@@ -129,6 +129,8 @@ public sealed class RuntimeHost : IDisposable
                 () => _macro.Minigames),
             fishBuyer: new FishBuyerLocator(_characterReader.Instances, _reader.ReadWorkspace),
             camera: _camera, craftPaths: CraftPaths, facing: _facing);
+        _spotEdit = new SpotEditSession(_input, walker, CharacterPosition, LoadCraftRoute, _camera, _facing,
+            () => _screen.GetClientRect(ProcessId), fishingUi.Read, () => Settings.Fishing, _characterReader.Refresh);
         _geometry = new WorldGeometryReader(_characterReader.Instances, _reader.ReadWorkspace);
         _sen = new SenLocator(_characterReader.Instances, _reader.ReadWorkspace);
         _macro.StatusChanged += () =>
@@ -179,6 +181,7 @@ public sealed class RuntimeHost : IDisposable
     private BaitShopGui? _baitShop;
     private CameraAligner _camera = null!;
     private FacingAligner _facing = null!;
+    private SpotEditSession _spotEdit = null!;
 
     private CameraPose? ReadCameraPose()
     {
@@ -335,7 +338,15 @@ public sealed class RuntimeHost : IDisposable
         }
     }
 
-    public void Toggle() => _macro.Toggle();
+    public void Toggle()
+    {
+        if (SpotSessionOpen && !_macro.Running)
+        {
+            AppLog.Line("Fishing not started: finish the fishing spot session first.");
+            return;
+        }
+        _macro.Toggle();
+    }
 
     public string MacroHotkey
     {
@@ -682,7 +693,6 @@ public sealed class RuntimeHost : IDisposable
         return $"Route imported: {route.Samples.Count} samples, checkpoints {string.Join(", ", route.Checkpoints.Keys)}.";
     }
 
-    /// <summary>Saves the current position, facing, camera look and cursor as the fishing spot.</summary>
     /// <summary>Forgets the saved fishing spot: fishing then casts where the character stands.</summary>
     public string RemoveFishingSetup()
     {
@@ -693,16 +703,14 @@ public sealed class RuntimeHost : IDisposable
         return "Fishing spot removed. Fishing will cast where you stand (Auto Craft needs a saved spot).";
     }
 
-    public string SaveFishingSetup()
+    /// <summary>Saves position, facing and camera as the fishing spot; (u, v) is the tapped point in the Roblox client area (0..1).</summary>
+    public string SaveFishingSetup(double u, double v)
     {
         if (!IsAttached) return "Roblox not attached.";
         _characterReader.Refresh();
         if (_characterReader.Position is not { } p) return "Cannot read character position.";
         if (_characterReader.CameraLook is not { } cam) return "Cannot read fishing camera.";
-        if (_screen.GetClientRect(ProcessId) is not PixelRect c || c.W <= 0 || c.H <= 0) return "Roblox window not found.";
-        if (_input.GetCursorPosition() is not { } cur) return "Cannot read cursor position.";
-        double u = (cur.X - c.X) / (double)c.W, v = (cur.Y - c.Y) / (double)c.H;
-        if (u is < 0 or > 1 || v is < 0 or > 1) return "Move cursor over your fishing cast position (inside the Roblox window).";
+        if (u is < 0 or > 1 || v is < 0 or > 1) return "Tap inside the Roblox window.";
         var look = _characterReader.CharacterLook ?? cam;
         var pose = _characterReader.CameraPose;
         Settings.FishingSetup = new FishingSetup(p.X, p.Y, p.Z, look.X, look.Z, cam.X, cam.Z, u, v, DateTime.UtcNow,
@@ -717,6 +725,129 @@ public sealed class RuntimeHost : IDisposable
             msg += " Auto Craft will find the path to Blacksmith Sen from here.";
         AppLog.Line(msg);
         return msg;
+    }
+
+    private readonly object _spotLock = new();
+    private int _spotRun;   // bumped to stop a running session loop
+
+    /// <summary>The open fishing spot session: Save (tap the water) or Edit (walk back, move the circle).</summary>
+    public SpotSessionKind SpotSession { get; private set; }
+    public bool SpotSessionOpen => SpotSession != SpotSessionKind.None;
+    public SpotEditSession SpotEdit => _spotEdit;
+
+    /// <summary>The last session result for Home, with when it was set.</summary>
+    public (string Text, DateTime At)? SpotMessage { get; private set; }
+
+    /// <summary>Raised on any thread when a session opens, closes, or its step changes.</summary>
+    public event Action? SpotSessionChanged;
+
+    public string? CanStartSpotSession() =>
+        !IsAttached ? "Roblox not attached."
+        : _macro.Running ? "Stop fishing first."
+        : SpotSessionOpen ? "Finish the fishing spot session first."
+        : null;
+
+    /// <summary>Opens the Save session; null when it opened, else why not.</summary>
+    public string? OpenSpotSave()
+    {
+        if (CanStartSpotSession() is { } reason) return reason;
+        SetSpotSession(SpotSessionKind.Save);
+        return null;
+    }
+
+    /// <summary>Opens the Edit session and starts walking back to the saved spot; null when it started, else why not.</summary>
+    public string? BeginSpotEdit()
+    {
+        if (CanStartSpotSession() is { } reason) return reason;
+        if (Settings.FishingSetup is not { } spot) return "Save a fishing spot first.";
+        if (!FocusRoblox()) return "Could not focus the Roblox window.";
+        SetSpotSession(SpotSessionKind.Edit);
+        RunSpotEdit(now => _spotEdit.Begin(spot, now));
+        return null;
+    }
+
+    /// <summary>Casts once at (u, v) of the Roblox client area and takes the line back; only while adjusting.</summary>
+    public bool TestCastSpot(double u, double v)
+    {
+        if (SpotSession != SpotSessionKind.Edit) return false;
+        lock (_spotLock)
+            if (!_spotEdit.TestCast(u, v)) return false;
+        FocusRoblox();
+        SpotSessionChanged?.Invoke();
+        RunSpotEdit(null);
+        return true;
+    }
+
+    /// <summary>
+    /// Closes the session. With <paramref name="save"/>: Save stores the whole spot with (u, v) as its click point,
+    /// Edit stores only the new click point.
+    /// </summary>
+    public void EndSpotSession(bool save = false, double u = 0, double v = 0)
+    {
+        if (!SpotSessionOpen) return;
+        Interlocked.Increment(ref _spotRun);
+        if (SpotSession == SpotSessionKind.Edit)
+        {
+            lock (_spotLock) _spotEdit.Cancel();
+            if (save && Settings.FishingSetup is { } s)
+            {
+                Settings.FishingSetup = s with { CursorU = u, CursorV = v };
+                string msg = $"Cast point moved to {u:P0}/{v:P0}.";
+                AppLog.Line(msg);
+                SpotMessage = (msg, DateTime.UtcNow);
+            }
+        }
+        else if (save) SpotMessage = (SaveFishingSetup(u, v), DateTime.UtcNow);
+        SetSpotSession(SpotSessionKind.None);
+    }
+
+    private void SetSpotSession(SpotSessionKind kind)
+    {
+        SpotSession = kind;
+        SpotSessionChanged?.Invoke();
+    }
+
+    private bool FocusRoblox() =>
+        _screen.GetClientRect(ProcessId) is { W: > 0, H: > 0 } && _input.TryFocusWindow(_screen.Handle, (uint)ProcessId);
+
+    /// <summary>Steps the Edit session on a background loop until it waits for the player, fails or is closed.</summary>
+    private void RunSpotEdit(Func<long, bool>? begin)
+    {
+        int run = Interlocked.Increment(ref _spotRun);
+        Task.Run(async () =>
+        {
+            await Task.Delay(300);   // let Roblox take focus before keys and drags
+            (SpotEditState, string) last = default;
+            try
+            {
+                while (run == _spotRun)
+                {
+                    int wait;
+                    lock (_spotLock)
+                    {
+                        if (run != _spotRun) break;
+                        if (begin is not null) { begin(Environment.TickCount64); begin = null; wait = 10; }
+                        else if (_spotEdit.State is SpotEditState.Adjust or SpotEditState.Failed
+                                 or SpotEditState.Cancelled or SpotEditState.Idle) break;
+                        else wait = _spotEdit.Step(Environment.TickCount64);
+                    }
+                    if ((_spotEdit.State, _spotEdit.Status) != last)
+                    {
+                        last = (_spotEdit.State, _spotEdit.Status);
+                        SpotSessionChanged?.Invoke();
+                    }
+                    await Task.Delay(wait);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Line($"Fishing spot session failed: {ex}");
+                SpotMessage = ($"Fishing spot session stopped: {ex.Message}", DateTime.UtcNow);
+                EndSpotSession();
+                return;
+            }
+            if (run == _spotRun) SpotSessionChanged?.Invoke();
+        });
     }
 
     /// <summary>Saves the current position as the Common Fish Bait vendor spot (stand next to its E prompt).</summary>
@@ -894,6 +1025,7 @@ public sealed class RuntimeHost : IDisposable
 
     private void PollHotkey()
     {
+        if (SpotSessionOpen && !IsAttached) EndSpotSession();   // Roblox closed during a session
         if (HotkeyCaptureActive) { _hotkeyWasDown = _hotkey.IsHotkeyPressed(); return; }
 
         bool down = _hotkey.IsHotkeyPressed();
@@ -925,3 +1057,5 @@ public sealed class RuntimeHost : IDisposable
 
 /// <summary>Where the Auto Craft route comes from.</summary>
 public enum RouteSource { Own, BuiltIn, Auto, None }
+
+public enum SpotSessionKind { None, Save, Edit }

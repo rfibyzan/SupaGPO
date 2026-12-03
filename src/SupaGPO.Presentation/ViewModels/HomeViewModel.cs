@@ -13,12 +13,13 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     public const string ReadmeUrl = "https://github.com/rfibyzan/SupaGPO#readme";
 
     private readonly RuntimeHost _host = App.Host;
-    private string? _spotStatus;
+    private (string Text, DateTime At)? _spotRefusal;
 
     public ICommand ToggleCommand { get; }
     public ICommand AttachCommand { get; }
     public ICommand UpdateOffsetsCommand { get; }
     public ICommand SaveSpotCommand { get; }
+    public ICommand EditSpotCommand { get; }
     public ICommand ChangeOverlayPositionCommand { get; }
     public ICommand OpenReadmeCommand { get; }
 
@@ -34,20 +35,8 @@ public class HomeViewModel : ObservableObject, IPageViewModel
             _offsetsStatus = msg;
             RaiseAll();
         });
-        SaveSpotCommand = new RelayCommand(async _ =>
-        {
-            for (int i = 3; i > 0; i--)
-            {
-                _spotStatus = $"Point the cursor where you cast… {i}";
-                RaiseAll();
-                await Task.Delay(1000);
-            }
-            _spotStatus = _host.SaveFishingSetup();
-            RaiseAll();
-            await Task.Delay(4000);
-            _spotStatus = null;
-            RaiseAll();
-        });
+        SaveSpotCommand = new RelayCommand(_ => ShowSpotRefusal(_host.OpenSpotSave()));
+        EditSpotCommand = new RelayCommand(_ => ShowSpotRefusal(_host.BeginSpotEdit()));
         ChangeOverlayPositionCommand = new RelayCommand(_ => _host.RequestOverlayAdjust());
         OpenReadmeCommand = new RelayCommand(_ =>
         {
@@ -93,8 +82,31 @@ public class HomeViewModel : ObservableObject, IPageViewModel
 
     public bool SpotSaved => _host.Settings.FishingSetup is not null;
     public string SpotTitle => SpotSaved ? "Fishing spot saved" : "Save your fishing spot";
-    public string SpotDetail => _spotStatus ?? (SpotSaved ? "With camera view" : "Stand where you fish, then Save");
-    public string SpotButtonText => SpotSaved ? "Save again" : "Save spot";
+    public string SpotDetail => _host.SpotSession switch
+    {
+        SpotSessionKind.Save => "Tap the water in Roblox",
+        SpotSessionKind.Edit => "Editing the fishing spot",
+        _ => RecentSpotText ?? (SpotSaved ? "With camera view" : "Stand where you fish, then Save"),
+    };
+    public string SpotSaveText => SpotSaved ? "Save" : "Save spot";
+    public bool CanUseSpotSession => _host.CanStartSpotSession() is null;
+    public bool CanToggle => Running || !_host.SpotSessionOpen;
+
+    /// <summary>The newest refusal or session result, shown for a few seconds.</summary>
+    private string? RecentSpotText
+    {
+        get
+        {
+            var latest = new[] { _spotRefusal, _host.SpotMessage }.Where(m => m is not null).MaxBy(m => m!.Value.At);
+            return latest is { } m && DateTime.UtcNow - m.At < TimeSpan.FromSeconds(8) ? m.Text : null;
+        }
+    }
+
+    private void ShowSpotRefusal(string? reason)
+    {
+        _spotRefusal = reason is null ? null : (reason, DateTime.UtcNow);
+        RaiseAll();
+    }
 
     public string SetupSummary
     {

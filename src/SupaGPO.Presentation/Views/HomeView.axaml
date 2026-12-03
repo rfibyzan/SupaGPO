@@ -23,7 +23,8 @@
           </Grid>
 
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button AutomationProperties.Name="{Binding ToggleText}" Classes="primary" Command="{Binding ToggleCommand}">
+            <Button AutomationProperties.Name="{Binding ToggleText}" Classes="primary" Command="{Binding ToggleCommand}"
+                    IsEnabled="{Binding CanToggle}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{DynamicResource Sh.PrimaryFg}"
                            VerticalAlignment="Center" IsVisible="{Binding Running}" />
@@ -167,8 +168,14 @@
                 <TextBlock Text="{Binding SpotTitle}" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding SpotDetail}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
               </StackPanel>
-              <Button Grid.Column="2" Content="{Binding SpotButtonText}" Command="{Binding SaveSpotCommand}"
-                      Classes="sm" Classes.ghost="{Binding SpotSaved}" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Content="Edit" Command="{Binding EditSpotCommand}" Classes="sm ghost"
+                        IsVisible="{Binding SpotSaved}" IsEnabled="{Binding CanUseSpotSession}"
+                        AutomationProperties.Name="Edit fishing spot" ToolTip.Tip="Walk back to the spot and move where the line lands" />
+                <Button Content="{Binding SpotSaveText}" Command="{Binding SaveSpotCommand}" Classes="sm"
+                        Classes.ghost="{Binding SpotSaved}" IsEnabled="{Binding CanUseSpotSession}"
+                        AutomationProperties.Name="Save fishing spot" ToolTip.Tip="Save where you stand, then tap the water" />
+              </StackPanel>
             </Grid>
           </Border>
 
