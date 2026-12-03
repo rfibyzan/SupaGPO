@@ -61,8 +61,17 @@ public sealed record FishingSetup(
 public sealed record LootSettings(bool Enabled = false, bool AutoOpenChests = true, bool AutoStoreFruits = true,
     bool FruitSpawnNotifier = false);
 
-/// <summary>General: macro hotkey (Start/Stop, default F3 seperti Grand Piece.exe), overlay visibility.</summary>
-public sealed record GeneralSettings(string MacroHotkey = "F3", bool ShowOverlay = true);
+/// <summary>General: macro hotkey (Start/Stop, default F3 seperti Grand Piece.exe), overlay visibility and position.</summary>
+public sealed record GeneralSettings(
+    string MacroHotkey = "F3",
+    bool ShowOverlay = true,
+    SupaGPO.Core.Overlay.OverlayAnchor OverlayAnchor = SupaGPO.Core.Overlay.OverlayAnchor.BottomCenter,
+    int OverlayOffsetX = 0,
+    int OverlayOffsetY = SupaGPO.Core.Overlay.OverlayPlacement.EdgeMargin)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SupaGPO.Core.Overlay.OverlayPlacement Placement => new(OverlayAnchor, OverlayOffsetX, OverlayOffsetY);
+}
 
 /// <summary>Discord webhook events.</summary>
 public sealed record WebhookSettings(
