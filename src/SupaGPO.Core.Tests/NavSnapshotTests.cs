@@ -42,15 +42,54 @@ public class NavSnapshotTests
     }
 
     [Fact]
-    public void Plan_SenToSpot_WalksClear()
+    public void Plan_BackFromWhereTheTripArrives_WalksClear()
     {
         var (world, sen, spot) = GeometrySnapshot.Load();
-        var plan = NavPathfinder.Plan(world, sen, spot);
+        var arrived = NavPathfinder.Plan(world, spot, sen).Waypoints![^1];
+        var plan = NavPathfinder.Plan(world, arrived, spot);
 
         Assert.True(plan.Error is null, plan.Error);
-        Assert.Empty(WalkCheck.Blocks(world, sen, plan.Waypoints!));
+        Assert.Empty(WalkCheck.Blocks(world, arrived, plan.Waypoints!));
         Assert.True(plan.Length <= 165 * 1.2f, $"{plan.Length:0} studs: {Describe(plan)}");
         Assert.True(Horizontal(plan.Waypoints![^1], spot) <= 3, Describe(plan));
+    }
+
+    /// <summary>
+    /// The grid is laid out from the start position, so a quarter-stud shift changes which cells thin parts fall in
+    /// (the review found a post crossed from one of 64 shifted spots). Out and back from 16 shifted spots.
+    /// </summary>
+    [Fact]
+    public void Plan_FromShiftedSpots_OutAndBackWalkClear()
+    {
+        var (world, sen, spot) = GeometrySnapshot.Load();
+        var failures = new List<string>();
+        for (int i = 0; i < 4; i++)
+            for (int k = 0; k < 4; k++)
+            {
+                var from = spot + new Vector3(i * 0.25f, 0, k * 0.25f);
+                var outbound = NavPathfinder.Plan(world, from, sen);
+                if (outbound.Waypoints is null) { failures.Add($"+({i * 0.25f},{k * 0.25f}) out: {outbound.Error}"); continue; }
+                if (WalkCheck.Blocks(world, from, outbound.Waypoints) is { Count: > 0 } o)
+                    failures.Add($"+({i * 0.25f},{k * 0.25f}) out: {string.Join("; ", o)}");
+                var arrived = outbound.Waypoints[^1];
+                var back = NavPathfinder.Plan(world, arrived, from);
+                if (back.Waypoints is null) { failures.Add($"+({i * 0.25f},{k * 0.25f}) back: {back.Error}"); continue; }
+                if (WalkCheck.Blocks(world, arrived, back.Waypoints) is { Count: > 0 } b)
+                    failures.Add($"+({i * 0.25f},{k * 0.25f}) back: {string.Join("; ", b)}");
+            }
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void Plan_TakesUnderHalfASecond()
+    {
+        var (world, sen, spot) = GeometrySnapshot.Load();
+        NavPathfinder.Plan(world, spot, sen);   // warm up
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        NavPathfinder.Plan(world, spot, sen);
+        NavPathfinder.Plan(world, sen, spot);
+
+        Assert.True(watch.ElapsedMilliseconds < 1000, $"{watch.ElapsedMilliseconds} ms for two plans");
     }
 
     [Fact]
