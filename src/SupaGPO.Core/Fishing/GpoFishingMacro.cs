@@ -69,6 +69,8 @@ public sealed class GpoFishingMacro
     private readonly FishSellRunner? _fishSell;
     private readonly FishBuyerLocator? _fishBuyer;
     private readonly CameraAligner? _camera;
+    private readonly FacingAligner? _facing;   // turns the character to the camera before a cast
+    private bool _facingReported;
     private long _cameraRetryAt;
     /// <summary>After a failed camera restore, fish as is and try again this much later.</summary>
     public const int CameraRetryMs = 60_000;
@@ -116,7 +118,7 @@ public sealed class GpoFishingMacro
         CommonBaitRefill? commonRefill = null, Func<bool?>? rodEquipped = null,
         RouteWalker? spotWalker = null, Func<System.Numerics.Vector3?>? position = null,
         BaitVendorLocator? baitVendors = null, FishSellRunner? fishSell = null, FishBuyerLocator? fishBuyer = null,
-        CameraAligner? camera = null, Func<ICraftPaths?>? craftPaths = null)
+        CameraAligner? camera = null, Func<ICraftPaths?>? craftPaths = null, FacingAligner? facing = null)
     {
         _input = input;
         _screen = screen;
@@ -143,6 +145,7 @@ public sealed class GpoFishingMacro
         _fishSell = fishSell;
         _fishBuyer = fishBuyer;
         _camera = camera;
+        _facing = facing;
     }
 
     private readonly bool _autoThread;
@@ -321,6 +324,7 @@ public sealed class GpoFishingMacro
                     return 100;
                 }
                 if (RestoreFishingCamera(now, rect) is int cameraWait) return cameraWait;
+                if (FaceCamera(now) is int facingWait) return facingWait;
                 RestoreCastingCursor(rect);
                 _reelBill = 0; // original clears the tracked FishingUIBill when casting
                 _input.LeftDown();
@@ -332,6 +336,8 @@ public sealed class GpoFishingMacro
 
             case FishingPhase.CastUp:
                 ReleaseLeft();
+                _facing?.Reset();   // the next cast checks the facing again
+                _facingReported = false;
                 _biteSince = now;
                 // "350 ms cast dispatched · 17-second bite watchdog armed"
                 _nextCastAt = now + (long)S.BiteTimeoutSec * 1000;
@@ -527,6 +533,29 @@ public sealed class GpoFishingMacro
                 _debug?.Log(now, $"CAMERA failed: {_camera.Status}");
                 _cameraRetryAt = now + CameraRetryMs;
                 SetStatus($"{_camera.Status} · fishing anyway");
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Turns the character to the restored camera before casting (after a walk it faces the last key's way).
+    /// Returns the wait in ms while turning; null once it faces the water, or when it failed (it casts anyway).
+    /// </summary>
+    private int? FaceCamera(long now)
+    {
+        if (_facing is null || _setup() is null) return null;
+        switch (_facing.Step(now))
+        {
+            case FacingState.Working:
+                SetStatus(_facing.Status);
+                return _facing.WaitMs;
+            case FacingState.Failed when !_facingReported:
+                _facingReported = true;
+                AppLog.Line($"Facing: {_facing.Status}");
+                _debug?.Log(now, $"FACING failed: {_facing.Status}");
+                SetStatus($"{_facing.Status} · fishing anyway");
                 return null;
             default:
                 return null;

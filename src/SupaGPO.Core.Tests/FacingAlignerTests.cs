@@ -1,4 +1,5 @@
 using SupaGPO.Core.Fishing;
+using SupaGPO.Core.Settings;
 
 namespace SupaGPO.Core.Tests;
 
@@ -113,5 +114,55 @@ public class FacingAlignerTests
         body.BodyDeg = 5;
         a.Reset();
         Assert.Equal(FacingState.Aligned, Run(a));
+    }
+
+    private static (GpoFishingMacro Macro, FakeInput Input, List<string> Statuses) MacroWith(SimBody? body, FakeInput input)
+    {
+        var spot = new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.5, 0.5, DateTime.UtcNow);
+        var settings = new FishingSettings(AutoRefillBait: false, RestoreCamera: false);
+        var facing = body is null ? null : new FacingAligner(input, body.Body, body.Camera);
+        var macro = new GpoFishingMacro(input, new GpoFishingMacroTests.FakeScreen(), () => settings,
+            () => 1234, () => 0, autoThread: false, setup: () => spot, facing: facing);
+        var statuses = new List<string>();
+        macro.StatusChanged += () => statuses.Add(macro.StatusText);
+        macro.Start();
+        long t = 0;
+        while (macro.Phase != FishingPhase.CastUp && t < 10_000) { macro.Step(t); t += 10; }
+        return (macro, input, statuses);
+    }
+
+    [Fact]
+    public void Macro_FacesTheCameraBeforeCasting()
+    {
+        var input = new FakeInput();
+        var (macro, _, _) = MacroWith(new SimBody(input, bodyDeg: 90), input);
+
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);
+        int firstCast = input.Calls.IndexOf("LeftDown");
+        Assert.Equal(2, input.Calls.Take(firstCast).Count(c => c == $"TapKey{FacingAligner.ShiftKey}"));
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_AlreadyFacing_NoShift()
+    {
+        var input = new FakeInput();
+        var (macro, _, _) = MacroWith(new SimBody(input, bodyDeg: 5), input);
+
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);
+        Assert.Equal(0, ShiftTaps(input));
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_FacingFails_CastsAnyway()
+    {
+        var input = new FakeInput();
+        var (macro, _, statuses) = MacroWith(new SimBody(input, bodyDeg: 180) { IgnoresShift = true }, input);
+
+        Assert.Equal(FishingPhase.CastUp, macro.Phase);
+        Assert.Contains("Character is not facing the water. Turn on Shift Lock Switch in Roblox settings. · fishing anyway",
+            statuses);
+        macro.Stop();
     }
 }

@@ -101,6 +101,8 @@ public sealed class RuntimeHost : IDisposable
         var fishingUi = new FishingUiReader(_characterReader.Instances, LocalPlayerForReel);
         var baitGui = new FishingBaitGui(_characterReader.Instances, LocalPlayerForReel);
         _camera = new CameraAligner(new InputCameraMouse(_input), ReadCameraPose);
+        _facing = new FacingAligner(_input, () => { _characterReader.Refresh(); return _characterReader.CharacterLook; },
+            () => _characterReader.CameraLook);
         var baitSelector = new FishingBaitSelector(() => baitGui.Read(Settings.Fishing.Bait), new GuiClicker(_input));
         _baitShop = new BaitShopGui(_characterReader.Instances, LocalPlayerForReel, baitGui);
         var fishSeller = new FishSellerGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui);
@@ -126,7 +128,7 @@ public sealed class RuntimeHost : IDisposable
                 () => new FishSellPolicy(Settings.Fishing.AutoSellFish, Settings.Fishing.SellEveryCatches),
                 () => _macro.Minigames),
             fishBuyer: new FishBuyerLocator(_characterReader.Instances, _reader.ReadWorkspace),
-            camera: _camera, craftPaths: CraftPaths);
+            camera: _camera, craftPaths: CraftPaths, facing: _facing);
         _geometry = new WorldGeometryReader(_characterReader.Instances, _reader.ReadWorkspace);
         _sen = new SenLocator(_characterReader.Instances, _reader.ReadWorkspace);
         _macro.StatusChanged += () =>
@@ -176,6 +178,7 @@ public sealed class RuntimeHost : IDisposable
 
     private BaitShopGui? _baitShop;
     private CameraAligner _camera = null!;
+    private FacingAligner _facing = null!;
 
     private CameraPose? ReadCameraPose()
     {
