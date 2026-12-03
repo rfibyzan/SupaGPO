@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:SupaGPO.Presentation.Views"
+        x:Class="SupaGPO.Presentation.Views.OverlayAdjustWindow"
+        Title="Place the overlay"
+        SystemDecorations="None"
+        Topmost="True"
+        ShowInTaskbar="False"
+        CanResize="False"
+        TransparencyLevelHint="Transparent"
+        Background="#59000000"
+        FontFamily="{DynamicResource Sh.Font}">
+  <!-- Drag-to-place mode (mockup 05-overlay-adjust.png): scrim, 3 × 3 guides, target zone, draggable card copy -->
+  <Canvas x:Name="Surface">
+    <Border x:Name="Zone" Background="#14FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1" CornerRadius="12" />
+    <Line x:Name="V1" Stroke="#59FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+    <Line x:Name="V2" Stroke="#59FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+    <Line x:Name="H1" Stroke="#59FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+    <Line x:Name="H2" Stroke="#59FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+
+    <Panel x:Name="Copy" Cursor="SizeAll">
+      <v:OverlayCard />
+      <Rectangle Stroke="#E6FFFFFF" StrokeThickness="1.5" StrokeDashArray="4,3" RadiusX="12" RadiusY="12" Margin="-4" />
+    </Panel>
+
+    <Border x:Name="Toolbar" Background="#F209090B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="14,8">
+      <StackPanel Orientation="Horizontal" Spacing="14">
+        <TextBlock Text="Drag the overlay anywhere" Foreground="#FAFAFA" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock x:Name="SnapText" Foreground="#A1A1AA" FontSize="14" VerticalAlignment="Center" />
+        <Button Content="Reset" Classes="ghost" Click="OnReset" />
+        <Button Content="Done" Classes="primary sm" Click="OnDone" />
+      </StackPanel>
+    </Border>
+  </Canvas>
+</Window>

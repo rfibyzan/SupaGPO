@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
+             x:DataType="vm:OverlayCardViewModel"
+             x:Class="SupaGPO.Presentation.Views.OverlayCard"
+             Width="300" FontFamily="{DynamicResource Sh.Font}">
+  <!-- In-game status card (mockup 04-overlay-in-game.png) -->
+  <Border Background="#D909090B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="12,10">
+    <StackPanel Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Panel Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center">
+          <Ellipse Fill="#22C55E" IsVisible="{Binding Running}" />
+          <Ellipse Fill="#71717A" IsVisible="{Binding !Running}" />
+        </Panel>
+        <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#FAFAFA" FontSize="13" FontWeight="SemiBold"
+                   TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Text="{Binding ProgressText}" Foreground="#A1A1AA" FontSize="12" Margin="8,0,0,0"
+                   IsVisible="{Binding Reeling}" />
+      </Grid>
+      <TextBlock Text="{Binding Session}" Foreground="#A1A1AA" FontSize="12" TextTrimming="CharacterEllipsis" />
+      <ProgressBar Value="{Binding Progress}" Maximum="100" Height="4" MinHeight="4" CornerRadius="2"
+                   Foreground="#FAFAFA" Background="#27272A" />
+    </StackPanel>
+  </Border>
+</UserControl>

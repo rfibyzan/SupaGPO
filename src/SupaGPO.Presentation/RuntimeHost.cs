@@ -220,6 +220,40 @@ public sealed class RuntimeHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// The bait the session uses and how many are left: the chosen bait, or for Auto Legendary while any is left,
+    /// else Common. Count is null when unreadable (bait counts need the rod held).
+    /// </summary>
+    public (string Label, int? Count) BaitTile()
+    {
+        var (_, common, legendary) = BaitCounts;
+        return Settings.Fishing.Bait switch
+        {
+            BaitChoice.Legendary => ("Legendary bait", legendary),
+            BaitChoice.Common => ("Common bait", common),
+            BaitChoice.Rare => ("Rare bait", null),
+            _ => legendary is > 0 ? ("Legendary bait", legendary) : ("Common bait", common),
+        };
+    }
+
+    /// <summary>Roblox's client area on screen (physical pixels); null when not attached or minimized.</summary>
+    public Core.Overlay.PixelRect? RobloxWindowRect
+    {
+        get
+        {
+            if (!IsAttached) return null;
+            try
+            {
+                return _screen.GetClientRect(ProcessId) is { W: > 0, H: > 0 } r ? new Core.Overlay.PixelRect(r.X, r.Y, r.W, r.H) : null;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Line($"Roblox window rect unavailable: {ex.Message}");
+                return null;
+            }
+        }
+    }
+
     /// <summary>Asks the app to open the overlay's drag-to-place mode.</summary>
     public event Action? OverlayAdjustRequested;
     public void RequestOverlayAdjust() => OverlayAdjustRequested?.Invoke();

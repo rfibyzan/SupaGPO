@@ -3,38 +3,42 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using SupaGPO.Presentation.ViewModels;
+using OverlayRect = SupaGPO.Core.Overlay.PixelRect;
 
 namespace SupaGPO.Presentation.Views;
 
 /// <summary>
-/// Overlay in-game: jendela kecil selalu di atas, click-through (WS_EX_TRANSPARENT),
-/// tanpa aktivasi fokus. Konten diisi polling 4 Hz dari macro.
+/// In-game overlay: a small always-on-top, click-through window (WS_EX_TRANSPARENT) that never takes focus.
+/// Placed with <see cref="Core.Overlay.OverlayPlacement"/> on the monitor that holds Roblox; refreshed at 4 Hz.
 /// </summary>
 public partial class OverlayWindow : Window
 {
     private readonly DispatcherTimer _timer;
+    private int _ticks;
+
+    public OverlayCardViewModel Card { get; } = new();
 
     public OverlayWindow()
     {
         InitializeComponent();
+        DataContext = Card;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        _timer.Tick += (_, _) => UpdateContent();
+        _timer.Tick += (_, _) =>
+        {
+            Card.Refresh();
+            if (++_ticks % 8 == 0) Place();   // every 2 s: Roblox may have moved to another monitor
+        };
+        SizeChanged += (_, _) => Place();
     }
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         MakeClickThrough();
-        var wa = Screens.Primary?.WorkingArea;
-        if (wa is { } area)
-        {
-            // Posisi: bawah tengah layar (di atas taskbar sedikit).
-            Position = new PixelPoint(
-                area.X + Math.Max(0, (area.Width - 280) / 2),
-                area.Y + Math.Max(0, area.Height - 140));
-        }
+        Card.Refresh();
+        Place();
         _timer.Start();
-        UpdateContent();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -43,12 +47,30 @@ public partial class OverlayWindow : Window
         base.OnClosed(e);
     }
 
-    private void UpdateContent()
+    /// <summary>Moves the overlay to the saved placement on Roblox's monitor.</summary>
+    public void Place()
     {
-        var m = App.Host.Macro;
-        StatusText.Text = m.StatusText;
-        SessionText.Text = m.SessionText;
-        ProgressBar.Value = Math.Clamp(m.LastProgress * 100, 0, 100);
+        if (RobloxArea(this) is not { } area) return;
+        var (x, y) = App.Host.OverlayPlacement.TopLeft(area, (int)Math.Ceiling(Bounds.Width * RenderScaling),
+            (int)Math.Ceiling(Bounds.Height * RenderScaling));
+        var target = new PixelPoint(x, y);
+        if (Position != target) Position = target;
+    }
+
+    /// <summary>
+    /// Working area (physical pixels) of the screen that holds the center of Roblox's window;
+    /// the primary screen when Roblox is not found.
+    /// </summary>
+    public static OverlayRect? RobloxArea(TopLevel level)
+    {
+        var screens = level.Screens;
+        if (screens is null) return null;
+        var screen = App.Host.RobloxWindowRect is { } r
+            ? screens.ScreenFromPoint(new PixelPoint(r.X + r.Width / 2, r.Y + r.Height / 2)) ?? screens.Primary
+            : screens.Primary;
+        if (screen is null) return null;
+        var wa = screen.WorkingArea;
+        return new OverlayRect(wa.X, wa.Y, wa.Width, wa.Height);
     }
 
     private void MakeClickThrough()
