@@ -9,25 +9,44 @@ public class FacingAlignerTests
 
     /// <summary>
     /// A character in Roblox: while shift lock is on it turns to the camera, and it keeps that facing when the lock
-    /// goes off. Each Shift press seen in <see cref="FakeInput.Calls"/> toggles the lock, unless the game ignores it.
+    /// goes off. Each Shift press seen in <see cref="FakeInput.Calls"/> toggles the lock, unless the game ignores it
+    /// (all presses, or only press number <see cref="LostPress"/>). While locked, the OS cursor sits at screen centre.
     /// </summary>
     internal sealed class SimBody(FakeInput input, double bodyDeg, double cameraDeg = 0)
     {
         public double BodyDeg = bodyDeg, CameraDeg = cameraDeg;
         public bool IgnoresShift, Unreadable;
+        public int LostPress;   // 1-based; 0 = none lost
+        public bool StuckOn;    // once locked, Shift no longer turns it off
         private int _seen;
         private bool _lock;
 
+        public bool Locked { get { Sync(); return _lock; } }
+
         public (double X, double Z)? Body()
+        {
+            Sync();
+            return Unreadable ? null : Dir(BodyDeg);
+        }
+
+        /// <summary>The OS cursor: screen centre while locked, else where the last MoveCursor put it.</summary>
+        public void ModelCursor(int centreX, int centreY) => input.Cursor = () =>
+        {
+            if (Locked) return (centreX, centreY);
+            string? last = input.Calls.LastOrDefault(c => c.StartsWith("MoveCursor"));
+            if (last is null) return (centreX, centreY);
+            var xy = last["MoveCursor".Length..].Split(',');
+            return (int.Parse(xy[0]), int.Parse(xy[1]));
+        };
+
+        private void Sync()
         {
             int taps = input.Calls.Count(c => c == $"TapKey{FacingAligner.ShiftKey}");
             for (; _seen < taps; _seen++)
             {
-                if (!IgnoresShift) _lock = !_lock;
+                if (!IgnoresShift && _seen + 1 != LostPress && !(StuckOn && _lock)) _lock = !_lock;
                 if (_lock) BodyDeg = CameraDeg;
             }
-            if (_lock) BodyDeg = CameraDeg;
-            return Unreadable ? null : Dir(BodyDeg);
         }
 
         public (double X, double Z)? Camera() => Dir(CameraDeg);
@@ -283,6 +302,64 @@ public class FacingAlignerTests
         for (; t < 10_000 && !input.Calls.Contains("LeftDown"); t += 10) macro.Step(t);
 
         Assert.True(t < GpoFishingMacro.AimSettleMs, $"first cast took {t} ms");
+        macro.Stop();
+    }
+
+    private static GpoFishingMacro AimMacro(FakeInput input, SimBody body) =>
+        new(input, new GpoFishingMacroTests.FakeScreen(),
+            () => new FishingSettings(AutoRefillBait: false, RestoreCamera: false), () => 1234, () => 0,
+            autoThread: false, setup: () => new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.62, 0.1, DateTime.UtcNow),
+            facing: new FacingAligner(input, body.Body, body.Camera));
+
+    private static void RunToFirstClick(GpoFishingMacro macro, FakeInput input)
+    {
+        macro.Start();
+        for (long t = 0; t < 10_000 && !input.Calls.Contains("LeftDown"); t += 10) macro.Step(t);
+    }
+
+    /// <summary>Roblox ignores SetCursorPos until the mouse really moves (see GuiClicker.Hover).</summary>
+    [Fact]
+    public void Macro_AfterShiftLock_NudgesTheCursorSoRobloxSeesTheMove()
+    {
+        var input = new FakeInput();
+        var macro = AimMacro(input, new SimBody(input, bodyDeg: 90));
+        RunToFirstClick(macro, input);
+
+        int lastShift = input.Calls.LastIndexOf($"TapKey{FacingAligner.ShiftKey}");
+        int aim = input.Calls.FindIndex(lastShift, c => c == "MoveCursor496,60");
+        int click = input.Calls.IndexOf("LeftDown");
+        Assert.True(aim > lastShift && aim < click);
+        Assert.Contains("MoveRelative1,0", input.Calls.Skip(aim).Take(click - aim));
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_ShiftLockStillOn_PressesShiftAgainBeforeTheClick()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 90) { LostPress = 2 };   // the lock-off press did not register
+        body.ModelCursor(400, 300);
+        var macro = AimMacro(input, body);
+        RunToFirstClick(macro, input);
+
+        Assert.Contains("LeftDown", input.Calls);
+        Assert.False(body.Locked, "cast with shift lock on: the click lands at screen centre");
+        Assert.Equal(3, ShiftTaps(input));
+        Assert.Equal((496, 60), input.GetCursorPosition());
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_ShiftLockStuckOn_GivesUpAfterTwoMorePressesAndCasts()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 90) { StuckOn = true };
+        body.ModelCursor(400, 300);
+        var macro = AimMacro(input, body);
+        RunToFirstClick(macro, input);
+
+        Assert.Contains("LeftDown", input.Calls);
+        Assert.Equal(2 + 2, ShiftTaps(input));
         macro.Stop();
     }
 }

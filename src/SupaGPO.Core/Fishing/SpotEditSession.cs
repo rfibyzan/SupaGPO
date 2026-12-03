@@ -29,6 +29,8 @@ public sealed class SpotEditSession(IInput input, RouteWalker walker, Func<Vecto
     private double _u, _v;
     private long _castAt;
     private bool _secondHalf;
+    private bool _reaim;
+    private int _aimShifts;
 
     public SpotEditState State { get; private set; }
     public string Status { get; private set; } = "";
@@ -100,12 +102,34 @@ public sealed class SpotEditSession(IInput input, RouteWalker walker, Func<Vecto
                     return 10;
                 }
                 if (Cursor() is not var (cx, cy)) return FailStep("Roblox window not found");
-                input.MoveCursor(cx, cy);
+                _aimShifts = 0;
                 Enter(SpotEditState.TestAim, "Casting");
-                // Shift lock parked the cursor at screen centre: let Roblox see the move before the click.
-                return facing.PressedShift ? GpoFishingMacro.AimSettleMs : 0;
+                if (!facing.PressedShift)
+                {
+                    input.MoveCursor(cx, cy);
+                    return 0;
+                }
+                // Shift lock parked the cursor at screen centre: aim so Roblox sees the move, then wait.
+                CastAim.Aim(input, cx, cy);
+                return CastAim.SettleMs;
 
             case SpotEditState.TestAim:
+                if (Cursor() is not var (ax, ay) || client() is not { } area) return FailStep("Roblox window not found");
+                if (_reaim)
+                {
+                    _reaim = false;
+                    CastAim.Aim(input, ax, ay);
+                    return CastAim.SettleMs;
+                }
+                if (facing.PressedShift && _aimShifts < CastAim.MaxExtraShifts
+                    && CastAim.LockedAtCentre(input.GetCursorPosition(), ax, ay, area))
+                {
+                    // Shift lock stayed on (a Shift press was lost): turn it off, then aim again.
+                    _aimShifts++;
+                    input.TapKey(FacingAligner.ShiftKey);
+                    _reaim = true;
+                    return FacingAligner.SettleMs;
+                }
                 input.LeftDown();
                 Enter(SpotEditState.TestCast, "Casting");
                 return Math.Max(10, settings().CastClickMs);

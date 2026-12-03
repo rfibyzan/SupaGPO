@@ -25,6 +25,11 @@ public sealed class FakeInput : IInput
     public bool IsKeyHeld(ushort virtualKey) => HeldKeys.Contains(virtualKey);
     public void MoveCursor(int screenX, int screenY) => Calls.Add($"MoveCursor{screenX},{screenY}");
     public void Wheel(int delta) => Calls.Add($"Wheel{delta}");
+    public void MoveRelative(int dx, int dy) => Calls.Add($"MoveRelative{dx},{dy}");
+
+    /// <summary>Where the OS cursor is; null (the default) when the test does not model it.</summary>
+    public Func<(int X, int Y)?>? Cursor;
+    public (int X, int Y)? GetCursorPosition() => Cursor?.Invoke();
 }
 
 public sealed class FakeSensors : IFishingSensors

@@ -166,6 +166,20 @@ public sealed class CommonBaitRefill(IBaitShopGui gui, IInput input, GuiClicker 
     public string Status { get; private set; } = "";
     public bool Busy => _state != S.Idle;
 
+    /// <summary>
+    /// Closes a dialogue the macro did not open (a cast click that hit the vendor prompt): Cancel on the quantity
+    /// prompt, else No, else End. Returns its text when it clicked; null when nothing is open or a purchase is under way.
+    /// </summary>
+    public string? CloseStrayDialog(PixelRect client)
+    {
+        if (Busy) return null;
+        var q = gui.Quantity();
+        var c = gui.Chat();
+        GuiRect? close = q?.Cancel ?? c?.Stop ?? c?.EndChat;
+        if (close is not GuiRect r || !clicker.Click(client, r)) return null;
+        return q?.Text ?? c?.Text ?? "";
+    }
+
     /// <summary>True when the "Common Fish Bait / 45 Peli" E prompt is on screen (used to stop the vendor walk).</summary>
     public bool PromptVisible() => gui.HasBaitPrompt();
 

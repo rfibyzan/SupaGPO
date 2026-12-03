@@ -203,4 +203,24 @@ public class SpotEditSessionTests
         Assert.InRange(aim, lastShift + 1, click - 1);
         Assert.True(callsAt[click] - callsAt[aim] >= GpoFishingMacro.AimSettleMs, "clicked before Roblox saw the cursor move");
     }
+
+    [Fact]
+    public void TestCast_ShiftLockStillOn_PressesShiftAgainBeforeTheClick()
+    {
+        var w = new World();
+        w.Session.Begin(w.Spot, 0);
+        w.RunUntilSettled();                       // two presses while getting ready
+        w.Body.BodyDeg = 90;
+        w.Body.LostPress = 4;                      // the test cast's lock-off press does not register
+        w.Body.ModelCursor(Client.X + Client.W / 2, Client.Y + Client.H / 2);
+        int from = w.Input.Calls.Count;
+
+        w.Session.TestCast(0.25, 0.2);
+        for (int i = 0; i < 2000 && !w.Input.Calls.Skip(from).Contains("LeftDown"); i++) w.T += w.Session.Step(w.T);
+
+        Assert.Contains("LeftDown", w.Input.Calls.Skip(from));
+        Assert.False(w.Body.Locked, "test cast with shift lock on: the click lands at screen centre");
+        Assert.Equal(5, w.Input.Calls.Count(c => c == $"TapKey{FacingAligner.ShiftKey}"));
+        Assert.Contains("MoveRelative1,0", w.Input.Calls.Skip(from));
+    }
 }

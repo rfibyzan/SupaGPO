@@ -212,7 +212,7 @@ public class FishSellerTests
         t += 700; r.Tick(t, Client);
         Assert.Contains("Wheel-120", input.Calls);
         int wheel = input.Calls.IndexOf("Wheel-120");
-        Assert.Equal("MoveCursor250,250", input.Calls[wheel - 1]);    // hovered over the list right before the wheel
+        Assert.Equal("MoveCursor250,250", input.Calls.Take(wheel).Last(c => c.StartsWith("MoveCursor")));   // hovered over the list right before the wheel
 
         // The button never moves (wheel went to the camera): stop wheeling after a few tries.
         for (int i = 0; i < 20; i++) { t += 700; r.Tick(t, Client); }

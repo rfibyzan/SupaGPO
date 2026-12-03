@@ -74,12 +74,14 @@ public sealed class GpoFishingMacro
     private long _facingRetryAt;   // after a failure: no Shift presses until the next walk or for CameraRetryMs
     private long _facingHintUntil;
     private long _aimUntil;   // cursor moved back after shift lock; cast once Roblox has seen it
+    private long _aimReadyAt, _strayCheckAt;
+    private int _aimShifts;
 
     /// <summary>How long the facing failure stays on screen before the cast.</summary>
     public const int FacingHintMs = 1500;
 
     /// <summary>After shift lock parked the cursor at screen centre: wait this long after aiming so the click lands there.</summary>
-    public const int AimSettleMs = 150;
+    public const int AimSettleMs = CastAim.SettleMs;
     private long _cameraRetryAt;
     /// <summary>After a failed camera restore, fish as is and try again this much later.</summary>
     public const int CameraRetryMs = 60_000;
@@ -194,7 +196,8 @@ public sealed class GpoFishingMacro
             _spotChecked = false;
             _facing?.Reset();
             _facingReported = false;
-            _facingRetryAt = _facingHintUntil = _aimUntil = 0;
+            _facingRetryAt = _facingHintUntil = _aimUntil = _aimReadyAt = _strayCheckAt = 0;
+            _aimShifts = 0;
             _camera?.Reset();
             _cameraRetryAt = 0;
             _walkingToVendor = false;
@@ -328,6 +331,7 @@ public sealed class GpoFishingMacro
             case FishingPhase.CastDown:
                 // Moved off the saved spot since the last cast (e.g. a movement key was pressed): walk back first.
                 if (DriftedFromSpot() && TryStartSpotWalk(now, "Moved away from the saved fishing spot · walking back")) return 50;
+                if (CloseStrayDialog(now, rect) is int dialogWait) return dialogWait;
                 if (!_memUiSeen && _fishingUi?.Invoke() is not null) _memUiSeen = true;
                 if (EnsureRodEquipped(now) is int equipWait) return equipWait;
                 // Original pre-cast step: the chosen bait (Auto: Legendary, then Common) must be selected.
@@ -351,7 +355,8 @@ public sealed class GpoFishingMacro
             case FishingPhase.CastUp:
                 ReleaseLeft();
                 _facing?.Reset();   // the next cast checks the facing again
-                _aimUntil = 0;
+                _aimUntil = _aimReadyAt = 0;
+                _aimShifts = 0;
                 _facingReported = false;
                 _biteSince = now;
                 // "350 ms cast dispatched · 17-second bite watchdog armed"
@@ -587,13 +592,47 @@ public sealed class GpoFishingMacro
     /// </summary>
     private int? AimAfterShiftLock(long now, PixelRect client)
     {
-        if (_facing is not { PressedShift: true }) return null;
+        if (_facing is not { PressedShift: true } || _setup() is not { } s) return null;
+        if (now < _aimReadyAt) return (int)(_aimReadyAt - now);
+        int x = client.X + (int)Math.Round(s.CursorU * client.W), y = client.Y + (int)Math.Round(s.CursorV * client.H);
         if (_aimUntil == 0)
         {
-            RestoreCastingCursor(client);
+            CastAim.Aim(_input, x, y);
             _aimUntil = now + AimSettleMs;
         }
-        return now < _aimUntil ? (int)(_aimUntil - now) : null;
+        if (now < _aimUntil) return (int)(_aimUntil - now);
+        if (!CastAim.LockedAtCentre(_input.GetCursorPosition(), x, y, client)) return null;
+        if (_aimShifts >= CastAim.MaxExtraShifts)
+        {
+            if (_aimShifts++ == CastAim.MaxExtraShifts)
+                AppLog.Line("Shift lock stays on (the cursor is held at screen centre): the cast may miss the water");
+            return null;
+        }
+        // Shift lock stayed on (a Shift press was lost): turn it off, then aim again.
+        _aimShifts++;
+        AppLog.Line("Shift lock was still on (cursor held at screen centre) · pressing Shift again");
+        _debug?.Log(now, $"AIM shift lock still on, extra Shift {_aimShifts}");
+        _input.TapKey(FacingAligner.ShiftKey);
+        _aimUntil = 0;
+        _aimReadyAt = now + FacingAligner.SettleMs;
+        return FacingAligner.SettleMs;
+    }
+
+    public const int StrayDialogCheckMs = 500;
+
+    /// <summary>
+    /// A GPO dialogue the macro did not open (a click that hit the bait vendor prompt) blocks fishing: close it.
+    /// Skipped while a bait purchase or a fish sale is using the dialogue. Returns the wait in ms after closing one.
+    /// </summary>
+    private int? CloseStrayDialog(long now, PixelRect client)
+    {
+        if (_commonRefill is null || _fishSell is { Busy: true } || now < _strayCheckAt) return null;
+        _strayCheckAt = now + StrayDialogCheckMs;
+        if (_commonRefill.CloseStrayDialog(client) is not { } text) return null;
+        AppLog.Line($"Closed a dialog the macro did not open: \"{text}\"");
+        _debug?.Log(now, $"STRAY-DIALOG closed \"{text}\"");
+        SetStatus("Closed a dialog the macro did not open");
+        return StrayDialogCheckMs;
     }
 
     /// <summary>Original RestoreCastingCursor: put the cursor back on the saved cast position before casting.</summary>
