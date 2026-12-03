@@ -242,4 +242,47 @@ public class FacingAlignerTests
 
         Assert.Equal(2, ShiftTaps(input));
     }
+
+    /// <summary>Shift lock parks the cursor at screen centre; a click before Roblox sees the move lands there.</summary>
+    [Fact]
+    public void Macro_AfterShiftLock_AimsTheCursorAndWaitsBeforeTheClick()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 90);
+        var macro = new GpoFishingMacro(input, new GpoFishingMacroTests.FakeScreen(),
+            () => new FishingSettings(AutoRefillBait: false, RestoreCamera: false), () => 1234, () => 0,
+            autoThread: false, setup: () => new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.5, 0.5, DateTime.UtcNow),
+            facing: new FacingAligner(input, body.Body, body.Camera));
+        var callsAt = new List<long>();   // time of each recorded call
+        macro.Start();
+        for (long t = 0; t < 10_000 && !input.Calls.Contains("LeftDown"); t += 10)
+        {
+            macro.Step(t);
+            while (callsAt.Count < input.Calls.Count) callsAt.Add(t);
+        }
+
+        int lastShift = input.Calls.LastIndexOf($"TapKey{FacingAligner.ShiftKey}");
+        int click = input.Calls.IndexOf("LeftDown");
+        int aim = input.Calls.FindIndex(lastShift, c => c.StartsWith("MoveCursor"));
+        Assert.InRange(aim, lastShift + 1, click - 1);
+        Assert.True(callsAt[click] - callsAt[aim] >= GpoFishingMacro.AimSettleMs, "clicked before Roblox saw the cursor move");
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_NoShiftPressed_CastsWithoutTheAimWait()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 5);
+        var macro = new GpoFishingMacro(input, new GpoFishingMacroTests.FakeScreen(),
+            () => new FishingSettings(AutoRefillBait: false, RestoreCamera: false), () => 1234, () => 0,
+            autoThread: false, setup: () => new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.5, 0.5, DateTime.UtcNow),
+            facing: new FacingAligner(input, body.Body, body.Camera));
+        macro.Start();
+        long t = 0;
+        for (; t < 10_000 && !input.Calls.Contains("LeftDown"); t += 10) macro.Step(t);
+
+        Assert.True(t < GpoFishingMacro.AimSettleMs, $"first cast took {t} ms");
+        macro.Stop();
+    }
 }

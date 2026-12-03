@@ -87,7 +87,7 @@ public partial class SpotSessionWindow : Window
             {
                 SpotEditState.Adjust => Mode.Adjust,
                 SpotEditState.Failed => Mode.Failed,
-                SpotEditState.TestCamera or SpotEditState.TestFacing or SpotEditState.TestCast
+                SpotEditState.TestCamera or SpotEditState.TestFacing or SpotEditState.TestAim or SpotEditState.TestCast
                     or SpotEditState.TestWatch or SpotEditState.TestReelIn or SpotEditState.TestPutAway => Mode.Testing,
                 _ => Mode.Ready,
             },

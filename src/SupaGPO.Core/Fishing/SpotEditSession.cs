@@ -7,7 +7,7 @@ namespace SupaGPO.Core.Fishing;
 
 public enum SpotEditState
 {
-    Idle, Walking, Camera, Facing, Adjust, TestCamera, TestFacing, TestCast, TestWatch, TestReelIn, TestPutAway,
+    Idle, Walking, Camera, Facing, Adjust, TestCamera, TestFacing, TestAim, TestCast, TestWatch, TestReelIn, TestPutAway,
     Failed, Cancelled
 }
 
@@ -101,6 +101,11 @@ public sealed class SpotEditSession(IInput input, RouteWalker walker, Func<Vecto
                 }
                 if (Cursor() is not var (cx, cy)) return FailStep("Roblox window not found");
                 input.MoveCursor(cx, cy);
+                Enter(SpotEditState.TestAim, "Casting");
+                // Shift lock parked the cursor at screen centre: let Roblox see the move before the click.
+                return facing.PressedShift ? GpoFishingMacro.AimSettleMs : 0;
+
+            case SpotEditState.TestAim:
                 input.LeftDown();
                 Enter(SpotEditState.TestCast, "Casting");
                 return Math.Max(10, settings().CastClickMs);

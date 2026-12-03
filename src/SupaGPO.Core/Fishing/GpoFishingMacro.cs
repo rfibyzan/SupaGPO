@@ -73,9 +73,13 @@ public sealed class GpoFishingMacro
     private bool _facingReported;
     private long _facingRetryAt;   // after a failure: no Shift presses until the next walk or for CameraRetryMs
     private long _facingHintUntil;
+    private long _aimUntil;   // cursor moved back after shift lock; cast once Roblox has seen it
 
     /// <summary>How long the facing failure stays on screen before the cast.</summary>
     public const int FacingHintMs = 1500;
+
+    /// <summary>After shift lock parked the cursor at screen centre: wait this long after aiming so the click lands there.</summary>
+    public const int AimSettleMs = 150;
     private long _cameraRetryAt;
     /// <summary>After a failed camera restore, fish as is and try again this much later.</summary>
     public const int CameraRetryMs = 60_000;
@@ -190,7 +194,7 @@ public sealed class GpoFishingMacro
             _spotChecked = false;
             _facing?.Reset();
             _facingReported = false;
-            _facingRetryAt = _facingHintUntil = 0;
+            _facingRetryAt = _facingHintUntil = _aimUntil = 0;
             _camera?.Reset();
             _cameraRetryAt = 0;
             _walkingToVendor = false;
@@ -334,6 +338,7 @@ public sealed class GpoFishingMacro
                 }
                 if (RestoreFishingCamera(now, rect) is int cameraWait) return cameraWait;
                 if (FaceCamera(now) is int facingWait) return facingWait;
+                if (AimAfterShiftLock(now, rect) is int aimWait) return aimWait;
                 RestoreCastingCursor(rect);
                 _reelBill = 0; // original clears the tracked FishingUIBill when casting
                 _input.LeftDown();
@@ -346,6 +351,7 @@ public sealed class GpoFishingMacro
             case FishingPhase.CastUp:
                 ReleaseLeft();
                 _facing?.Reset();   // the next cast checks the facing again
+                _aimUntil = 0;
                 _facingReported = false;
                 _biteSince = now;
                 // "350 ms cast dispatched · 17-second bite watchdog armed"
@@ -573,6 +579,21 @@ public sealed class GpoFishingMacro
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Shift lock parked the cursor at screen centre: move it back to the cast point and give Roblox a moment, or the
+    /// click lands at the centre (on a nearby proximity prompt, for one). Returns the wait in ms, null once aimed.
+    /// </summary>
+    private int? AimAfterShiftLock(long now, PixelRect client)
+    {
+        if (_facing is not { PressedShift: true }) return null;
+        if (_aimUntil == 0)
+        {
+            RestoreCastingCursor(client);
+            _aimUntil = now + AimSettleMs;
+        }
+        return now < _aimUntil ? (int)(_aimUntil - now) : null;
     }
 
     /// <summary>Original RestoreCastingCursor: put the cursor back on the saved cast position before casting.</summary>

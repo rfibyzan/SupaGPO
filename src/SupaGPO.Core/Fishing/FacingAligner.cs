@@ -27,12 +27,16 @@ public sealed class FacingAligner(IInput input, Func<(double X, double Z)?> char
     public string Status { get; private set; } = "";
     public int WaitMs { get; private set; } = SettleMs;
 
+    /// <summary>Shift was pressed since <see cref="Reset"/>: shift lock has parked the cursor at screen centre.</summary>
+    public bool PressedShift { get; private set; }
+
     public void Reset()
     {
         _phase = Phase.Check;
         _tries = 0;
         _nextAt = 0;
         Status = "";
+        PressedShift = false;
     }
 
     /// <summary>Stops mid-turn: if shift lock was left on, turns it off (a locked cursor sits at screen centre).</summary>
@@ -59,6 +63,7 @@ public sealed class FacingAligner(IInput input, Func<(double X, double Z)?> char
             return Finish(FacingState.Failed, "Character is not facing the water. Turn on Shift Lock Switch in Roblox settings.");
         _tries++;
         input.TapKey(ShiftKey);       // lock on: the character turns to the camera
+        PressedShift = true;
         Status = "Facing the water";
         return Wait(now, Phase.ShiftOff);
     }

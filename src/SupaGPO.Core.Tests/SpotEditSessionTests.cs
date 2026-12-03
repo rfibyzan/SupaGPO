@@ -178,4 +178,29 @@ public class SpotEditSessionTests
 
         Assert.Equal(2, w.Input.Calls.Count(c => c == $"TapKey{FacingAligner.ShiftKey}"));
     }
+
+    [Fact]
+    public void TestCast_AfterShiftLock_WaitsForTheCursorBeforeTheClick()
+    {
+        var w = new World();
+        w.Session.Begin(w.Spot, 0);
+        w.RunUntilSettled();
+        w.Body.BodyDeg = 90;   // turned away again: the test cast presses Shift
+        int from = w.Input.Calls.Count;
+        var callsAt = new List<long>();
+
+        w.Session.TestCast(0.25, 0.5);
+        for (int i = 0; i < 2000 && !w.Input.Calls.Skip(from).Contains("LeftDown"); i++)
+        {
+            w.T += w.Session.Step(w.T);
+            while (callsAt.Count < w.Input.Calls.Count - from) callsAt.Add(w.T);
+        }
+
+        var calls = w.Input.Calls.Skip(from).ToList();
+        int lastShift = calls.LastIndexOf($"TapKey{FacingAligner.ShiftKey}");
+        int aim = calls.IndexOf($"MoveCursor{Client.X + 200},{Client.Y + 300}");
+        int click = calls.IndexOf("LeftDown");
+        Assert.InRange(aim, lastShift + 1, click - 1);
+        Assert.True(callsAt[click] - callsAt[aim] >= GpoFishingMacro.AimSettleMs, "clicked before Roblox saw the cursor move");
+    }
 }
