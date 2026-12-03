@@ -366,13 +366,40 @@ public sealed class RuntimeHost : IDisposable
     private System.Numerics.Vector3? CharacterPosition() =>
         _characterReader.Position is { } p ? new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z) : null;
 
-    /// <summary>Loads (and caches) the recorded fishing → crafting route.</summary>
+    private static readonly Lazy<RecordedFishingRoute?> BuiltInRoute = new(RecordedFishingRoute.LoadBuiltIn);
+
+    /// <summary>
+    /// The fishing → crafting route: the player's own recording (<see cref="RoutePath"/>) when it exists and parses,
+    /// otherwise the one built into the app. The own file is cached per path; <see cref="InvalidateRoute"/> rereads it.
+    /// </summary>
     public RecordedFishingRoute? LoadCraftRoute()
     {
         string path = RoutePath;
-        if (_routeCachePath != path) { _routeCache = RecordedFishingRoute.LoadFromFile(path); _routeCachePath = path; }
-        return _routeCache;
+        if (_routeCachePath != path)
+        {
+            _routeCache = File.Exists(path) ? RecordedFishingRoute.LoadFromFile(path) : null;
+            _routeCachePath = path;
+        }
+        return _routeCache ?? BuiltInRoute.Value;
     }
+
+    public void InvalidateRoute() => _routeCachePath = null;
+
+    public RouteSource Source
+    {
+        get
+        {
+            var route = LoadCraftRoute();
+            return route is null ? RouteSource.None : ReferenceEquals(route, BuiltInRoute.Value) ? RouteSource.BuiltIn : RouteSource.Own;
+        }
+    }
+
+    public string RouteSourceText => Source switch
+    {
+        RouteSource.Own => "Own route",
+        RouteSource.BuiltIn => "Built in · nothing to set up",
+        _ => "No route: Auto Craft cannot run",
+    };
 
     /// <summary>
     /// Copies the newest fishing-crafting-route.json from the original macro's unpacked runtime
@@ -631,3 +658,6 @@ public sealed class RuntimeHost : IDisposable
         _attacher.Dispose();
     }
 }
+
+/// <summary>Where the Auto Craft route comes from.</summary>
+public enum RouteSource { Own, BuiltIn, None }

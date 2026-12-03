@@ -3,7 +3,194 @@
              xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
              x:DataType="vm:AutomationViewModel"
              x:Class="SupaGPO.Presentation.Views.AutomationView">
-  <Border Classes="card">
-    <TextBlock Text="Automation" Classes="h-section" />
-  </Border>
+
+  <UserControl.Styles>
+    <!-- Number box with a suffix, no spinner: "25   catches" -->
+    <Style Selector="NumericUpDown.num">
+      <Setter Property="ShowButtonSpinner" Value="False" />
+      <Setter Property="FormatString" Value="0" />
+      <Setter Property="Increment" Value="1" />
+      <Setter Property="Width" Value="140" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="NumericUpDown.num.short">
+      <Setter Property="Width" Value="90" />
+    </Style>
+    <Style Selector="TextBlock.suffix">
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+    </Style>
+    <Style Selector="Border.row > Grid">
+      <Setter Property="MinHeight" Value="26" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,16,*">
+    <!-- ===== Left ===== -->
+    <StackPanel Spacing="16">
+      <Border Classes="card" Padding="20,16,20,10">
+        <StackPanel>
+          <StackPanel Spacing="3" Margin="0,0,0,12">
+            <TextBlock Text="Fishing" Classes="h-section" />
+            <TextBlock Text="How each cast is made" Classes="desc" />
+          </StackPanel>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Bait" Classes="label" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding BaitOptions}" SelectedIndex="{Binding BaitIndex}" Width="180" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Rod slot" Classes="label" />
+                <Button Classes="help" ToolTip.Tip="The hotbar key (1–9) that holds your fishing rod." />
+              </StackPanel>
+              <NumericUpDown Grid.Column="1" Classes="num short" Minimum="1" Maximum="9" Value="{Binding RodSlot}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Recast if no bite after" Classes="label" />
+              <NumericUpDown Grid.Column="1" Classes="num short" Minimum="5" Maximum="120" Value="{Binding BiteTimeoutSec}">
+                <NumericUpDown.InnerRightContent><TextBlock Text="s" Classes="suffix" /></NumericUpDown.InnerRightContent>
+              </NumericUpDown>
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Equip the rod when starting" Classes="label" />
+                <Button Classes="help" ToolTip.Tip="Start with the rod put away: pressing the rod slot key takes it out. Leave this off if you start with the rod already in hand." />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding EquipOnStart}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Restore the saved camera" Classes="label" />
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="{Binding CameraHint}" Classes="hint" VerticalAlignment="Center" />
+                  <TextBlock Text="·" Classes="hint" VerticalAlignment="Center" IsVisible="{Binding HasSpot}" />
+                  <Button Classes="ghost" Padding="4,0" MinHeight="0" FontSize="12" Content="Restore now"
+                          Command="{Binding RestoreCameraNowCommand}" IsVisible="{Binding HasSpot}" />
+                </StackPanel>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding RestoreCamera}" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20,16,20,10">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Sell fish" Classes="h-section" />
+              <TextBlock Text="Common, Rare and Epic. Legendary is kept." Classes="desc" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSellFish}" VerticalAlignment="Top" />
+          </Grid>
+          <Border Classes="row" IsEnabled="{Binding AutoSellFish}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="On start, then every" Classes="label" />
+              <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding SellEveryCatches}">
+                <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
+              </NumericUpDown>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <!-- ===== Right ===== -->
+    <StackPanel Grid.Column="2" Spacing="16">
+      <Border Classes="card" Padding="20,16,20,10">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Refill Common bait" Classes="h-section" />
+              <TextBlock Text="Walks to the bait vendor and buys more" Classes="desc" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoRefillBait}" VerticalAlignment="Top" />
+          </Grid>
+          <StackPanel IsEnabled="{Binding AutoRefillBait}">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Buy when" Classes="label" />
+                <ListBox Grid.Column="1" Classes="segmented" ItemsSource="{Binding RefillWhenOptions}"
+                         SelectedIndex="{Binding RefillWhenIndex}" />
+              </Grid>
+            </Border>
+            <Border Classes="row" IsVisible="{Binding IsRefillLow}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="At or below" Classes="label" />
+                <NumericUpDown Grid.Column="1" Classes="num" Minimum="0" Maximum="299" Value="{Binding RefillThreshold}">
+                  <NumericUpDown.InnerRightContent><TextBlock Text="bait" Classes="suffix" /></NumericUpDown.InnerRightContent>
+                </NumericUpDown>
+              </Grid>
+            </Border>
+            <Border Classes="row" IsVisible="{Binding IsRefillEvery}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Every" Classes="label" />
+                <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding RefillEvery}">
+                  <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
+                </NumericUpDown>
+              </Grid>
+            </Border>
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Fill up to 300" Classes="label" />
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding RefillFillToMax}" />
+              </Grid>
+            </Border>
+            <Border Classes="row" IsVisible="{Binding ShowRefillAmount}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Amount" Classes="label" />
+                <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="300" Value="{Binding RefillAmount}">
+                  <NumericUpDown.InnerRightContent><TextBlock Text="bait" Classes="suffix" /></NumericUpDown.InnerRightContent>
+                </NumericUpDown>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20,16,20,10">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Auto Craft Legendary bait" Classes="h-section" />
+              <TextBlock Text="Crafts at Blacksmith Sen and walks back" Classes="desc" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCraft}" VerticalAlignment="Top" />
+          </Grid>
+          <Border Classes="row" IsEnabled="{Binding AutoCraft}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Every" Classes="label" />
+              <NumericUpDown Grid.Column="1" Classes="num" Minimum="1" Maximum="10000" Value="{Binding CraftEvery}">
+                <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
+              </NumericUpDown>
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Route to Blacksmith Sen" Classes="label" />
+              <TextBlock Text="{Binding RouteSourceText}" Classes="hint" Classes.warn="{Binding RouteMissing}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Opacity="0.6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Buy Legendary bait at the Trading Hub" Classes="title" Foreground="{DynamicResource Sh.FgMuted}"
+                     VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Border Grid.Column="1" Classes="badge"><TextBlock Text="Coming soon" /></Border>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Grid>
 </UserControl>
