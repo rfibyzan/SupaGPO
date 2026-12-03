@@ -18,4 +18,8 @@
     <ProjectReference Include="..\SupaGPO.Core\SupaGPO.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\docs\superpowers\specs\sen-pathfinding\fishing-hub-geometry.json" Link="Fixtures\fishing-hub-geometry.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
