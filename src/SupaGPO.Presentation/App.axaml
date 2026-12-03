@@ -87,26 +87,6 @@
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#E4E4E7" />
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FAFAFA" />
       <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#09090B" />
-
-      <!-- Legacy Of* (old views; removed in the cleanup task) -->
-      <SolidColorBrush x:Key="OfBg" Color="#09090B" />
-      <SolidColorBrush x:Key="OfCard" Color="#09090B" />
-      <SolidColorBrush x:Key="OfCardInner" Color="#18181B" />
-      <SolidColorBrush x:Key="OfBorder" Color="#27272A" />
-      <SolidColorBrush x:Key="OfAccent" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="OfAccentDim" Color="#27272A" />
-      <SolidColorBrush x:Key="OfButtonBg" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="OfButtonHover" Color="#E4E4E7" />
-      <SolidColorBrush x:Key="OfButtonPressed" Color="#D4D4D8" />
-      <SolidColorBrush x:Key="OfButtonDisabled" Color="#27272A" />
-      <SolidColorBrush x:Key="OfOnButton" Color="#18181B" />
-      <SolidColorBrush x:Key="OfText" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="OfMuted" Color="#A1A1AA" />
-      <SolidColorBrush x:Key="OfStrip" Color="#18181B" />
-      <SolidColorBrush x:Key="OfWarn" Color="#FBBF24" />
-      <SolidColorBrush x:Key="OfError" Color="#F87171" />
-      <SolidColorBrush x:Key="OfHover" Color="#18181B" />
-      <SolidColorBrush x:Key="OfOnAccent" Color="#09090B" />
     </ResourceDictionary>
   </Application.Resources>
 
@@ -408,35 +388,6 @@
     <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.segmented ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
       <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
-    </Style>
-
-    <!-- ===== Legacy classes still used by the old views (removed in the cleanup task) ===== -->
-    <Style Selector="Border.strip">
-      <Setter Property="Background" Value="{DynamicResource OfStrip}" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="10,6" />
-    </Style>
-    <Style Selector="Border.sep">
-      <Setter Property="Height" Value="1" />
-      <Setter Property="Background" Value="{DynamicResource OfBorder}" />
-    </Style>
-    <Style Selector="TextBlock.h1">
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="FontWeight" Value="Bold" />
-    </Style>
-    <Style Selector="TextBlock.h2">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="{DynamicResource OfMuted}" />
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="Consolas,Menlo,Monospace" />
-      <Setter Property="FontSize" Value="11" />
-    </Style>
-    <Style Selector="TextBlock.accent">
-      <Setter Property="Foreground" Value="{DynamicResource OfAccent}" />
     </Style>
   </Application.Styles>
 </Application>
