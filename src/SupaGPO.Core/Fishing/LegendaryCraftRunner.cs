@@ -35,7 +35,8 @@ public sealed class LegendaryCraftRunner
     private readonly ISenCraftGui _gui;
     private readonly GuiClicker _clicker;
 
-    private RecordedFishingRoute? _route;
+    private ICraftPaths? _paths;
+    private float _walkerRadius;
     private FishingSetup? _setup;
     private FishingSettings _settings = new();
     private long _since, _character, _nextAt;
@@ -67,20 +68,31 @@ public sealed class LegendaryCraftRunner
     }
 
     /// <summary>Null when the trip can start, otherwise the reason (wording follows the original macro).</summary>
-    public static string? Validate(RecordedFishingRoute? route, FishingSetup? setup, Vector3? position)
+    public static string? Validate(ICraftPaths? paths, FishingSetup? setup, Vector3? position)
     {
-        if (route is null) return "Crafting route is empty";
-        if (!route.Checkpoints.ContainsKey("crafting") || !route.Checkpoints.ContainsKey("fishing")) return "Invalid crafting checkpoint";
+        if (paths is null) return "Crafting route is empty";
         if (setup is null) return "Fishing camera not saved";
         if (position is null) return "Cannot read character position";
-        return route.ValidateStart(position.Value);
+        return paths.Validate(position.Value);
     }
 
-    public bool Start(RecordedFishingRoute? route, FishingSetup? setup, FishingSettings settings, long now)
+    /// <summary>A trip along a recorded route (the player's own; the original macro's behaviour).</summary>
+    public bool Start(RecordedFishingRoute? route, FishingSetup? setup, FishingSettings settings, long now) =>
+        Start(route is null ? null : new RouteCraftPaths(route, CraftPathKind.OwnRoute), setup, settings, now);
+
+    /// <summary>
+    /// Waypoint radius while walking a planned path. Its waypoints are corners: passing them at the route's 3.5
+    /// studs would cut each corner toward the wall the path bends around.
+    /// </summary>
+    public const float PlannedWaypointRadius = 1.5f;
+
+    public bool Start(ICraftPaths? paths, FishingSetup? setup, FishingSettings settings, long now)
     {
-        FailureReason = Validate(route, setup, _position());
+        FailureReason = Validate(paths, setup, _position());
         if (FailureReason is not null) { State = CraftState.Failed; return false; }
-        _route = route;
+        _paths = paths;
+        _walkerRadius = _walker.WaypointRadius;
+        if (paths!.Kind == CraftPathKind.Planned) _walker.WaypointRadius = PlannedWaypointRadius;
         _setup = setup;
         _settings = settings;
         _character = _characterId();
@@ -105,7 +117,8 @@ public sealed class LegendaryCraftRunner
         {
             case CraftState.PutAwayRod:
                 if (now - _since < RodDelayMs) return (50, "Auto Craft · putting the rod away");
-                _walker.Start(_route!.PathToCheckpoint(_position()!.Value, "crafting")!, now);
+                if (_paths!.ToSen(_position() ?? default) is not { } toSen) return Fail(PathFailure("to Blacksmith Sen"));
+                _walker.Start(toSen, now);
                 Enter(CraftState.WalkToCraft, now);
                 return (20, "Auto Craft · walking to Blacksmith Sen");
 
@@ -273,10 +286,8 @@ public sealed class LegendaryCraftRunner
                     _nextAt = now + StepMs;
                     return (100, "Auto Craft · closing the dialogue");
                 }
-                var back = new List<Vector3>(_route!.PathToCheckpoint(_position() ?? default, "fishing")!)
-                {
-                    new((float)_setup!.X, (float)_setup.Y, (float)_setup.Z)
-                };
+                var spot = new Vector3((float)_setup!.X, (float)_setup.Y, (float)_setup.Z);
+                if (_paths!.Back(_position() ?? default, spot) is not { } back) return Fail(PathFailure("back to fishing spot"));
                 _walker.Start(back, now);
                 Enter(CraftState.WalkBack, now);
                 return (20, "Auto Craft · returning to saved fishing spot");
@@ -321,16 +332,23 @@ public sealed class LegendaryCraftRunner
     public void Cancel()
     {
         _walker.Cancel();
+        if (_paths is not null) _walker.WaypointRadius = _walkerRadius;
         _input.LeftUp();
         State = CraftState.Idle;
     }
 
-    private string WalkFailure(string leg) => _walker.Status switch
+    private string WalkFailure(string leg) => WithHint(_walker.Status switch
     {
         RouteWalkStatus.Stuck => $"Auto Craft · stuck walking {leg}; stopped (no camera turning or jumping)",
         RouteWalkStatus.NoPosition => $"Auto Craft · lost character position walking {leg}",
         _ => $"Auto Craft · walking {leg} failed",
-    };
+    });
+
+    private string PathFailure(string leg) => WithHint($"Auto Craft · no walkable path {leg}");
+
+    /// <summary>A planned path that fails tells the player how to get past it.</summary>
+    private string WithHint(string reason) =>
+        _paths?.Kind == CraftPathKind.Planned ? $"{reason}. {PlannedCraftPaths.RecordHint}" : reason;
 
     /// <summary>
     /// The amount window after CRAFT on a stack: type the stack (capped by the room under 300), check that the box
@@ -379,6 +397,7 @@ public sealed class LegendaryCraftRunner
     private (int, string) Fail(string reason)
     {
         _walker.Cancel();
+        if (_paths is not null) _walker.WaypointRadius = _walkerRadius;
         _input.LeftUp();
         FailureReason = reason;
         State = CraftState.Failed;
@@ -387,6 +406,7 @@ public sealed class LegendaryCraftRunner
 
     private void Enter(CraftState s, long now)
     {
+        if (s == CraftState.Done) _walker.WaypointRadius = _walkerRadius;
         if (s != State) { _tries = 0; if (s == CraftState.WaitMenu) _barClicks = 0; }
         State = s;
         _since = now;

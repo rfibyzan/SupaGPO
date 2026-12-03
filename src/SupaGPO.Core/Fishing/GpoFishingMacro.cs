@@ -38,7 +38,8 @@ public sealed class GpoFishingMacro
     private readonly GpoCharacterReader? _characterReader;
     private readonly GpoNavigator? _navigator;
     private readonly LegendaryCraftRunner? _craft;
-    private readonly Func<RecordedFishingRoute?> _craftRoute;
+    private readonly Func<RecordedFishingRoute?> _craftRoute;     // the spot walk follows it when near
+    private readonly Func<ICraftPaths?>? _craftPaths;            // how Auto Craft trips walk; null: along _craftRoute
     private readonly Func<FishingSetup?> _setup;
     private readonly Action _refreshCharacter;
     private int _lastCraftMinigames = -1;
@@ -115,7 +116,7 @@ public sealed class GpoFishingMacro
         CommonBaitRefill? commonRefill = null, Func<bool?>? rodEquipped = null,
         RouteWalker? spotWalker = null, Func<System.Numerics.Vector3?>? position = null,
         BaitVendorLocator? baitVendors = null, FishSellRunner? fishSell = null, FishBuyerLocator? fishBuyer = null,
-        CameraAligner? camera = null)
+        CameraAligner? camera = null, Func<ICraftPaths?>? craftPaths = null)
     {
         _input = input;
         _screen = screen;
@@ -129,6 +130,7 @@ public sealed class GpoFishingMacro
         _refill = new BaitRefillController(input, screen, settings, characterReader, navigator, debug);
         _craft = craft;
         _craftRoute = craftRoute ?? (() => null);
+        _craftPaths = craftPaths;
         _setup = setup ?? (() => null);
         _refreshCharacter = refreshCharacter ?? (() => characterReader?.Refresh());
         _fishingUi = fishingUi;
@@ -492,7 +494,9 @@ public sealed class GpoFishingMacro
             || Minigames % Math.Max(1, S.CraftEvery) != 0) return false;
         _lastCraftMinigames = Minigames;
         _refreshCharacter();
-        if (!_craft.Start(_craftRoute(), _setup(), S, now))
+        var paths = _craftPaths is not null ? _craftPaths()
+            : _craftRoute() is { } route ? new RouteCraftPaths(route, CraftPathKind.OwnRoute) : null;
+        if (!_craft.Start(paths, _setup(), S, now))
         {
             AppLog.Line($"Auto Craft skipped: {_craft.FailureReason}");
             SetStatus($"Auto Craft skipped: {_craft.FailureReason}");

@@ -323,6 +323,48 @@ public class RouteWalkerAndCraftTests
         Assert.Empty(sim.Input.HeldKeys);
     }
 
+    /// <summary>A planned trip: straight lines with a midpoint, Sen at the end of <see cref="Route"/>.</summary>
+    private static PlannedCraftPaths Planned(bool reachable = true) => new(
+        (from, to) => reachable
+            ? new SupaGPO.Core.Navigation.NavPlan([(from + to) / 2, to], null, GpoPathPlanner.HorizontalDistance(from, to))
+            : new SupaGPO.Core.Navigation.NavPlan(null, SupaGPO.Core.Navigation.NavPathfinder.UnreachableError),
+        () => new Vector3(0, 0, -40));
+
+    [Fact]
+    public void Craft_PlannedTrip_WalksThePlanAndBack()
+    {
+        var (runner, sim, sen) = Craft();
+        long t = 0;
+        Assert.True(runner.Start(Planned(), Setup(), new FishingSettings(RodSlot: 2), t));
+        Run(runner, sim, sen, ref t);
+
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
+    }
+
+    [Fact]
+    public void Craft_PlannedWalkStuck_SaysRecord()
+    {
+        var (runner, sim, sen) = Craft();
+        sim.Frozen = true;
+        long t = 0;
+        runner.Start(Planned(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.EndsWith("Record a route in Settings → Advanced.", runner.FailureReason);
+    }
+
+    [Fact]
+    public void Craft_PlannedNoPath_DoesNotStart()
+    {
+        var (runner, _, _) = Craft();
+
+        Assert.False(runner.Start(Planned(reachable: false), Setup(), new FishingSettings(), 0));
+        Assert.Equal("No walkable path to Blacksmith Sen from your spot. Record a route in Settings → Advanced.", runner.FailureReason);
+    }
+
     [Theory]
     [InlineData(false, true, "Crafting route is empty")]
     [InlineData(true, false, "Fishing camera not saved")]
