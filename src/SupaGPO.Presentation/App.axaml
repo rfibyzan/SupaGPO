@@ -4,43 +4,109 @@
              xmlns:v="clr-namespace:SupaGPO.Presentation.Views"
              x:Class="SupaGPO.Presentation.App"
              RequestedThemeVariant="Dark">
-  <!-- Design system Of* — sama dengan SupaFisch/SupaZero (dark, accent netral). -->
+  <!-- shadcn/ui style (zinc, dark): tokens Sh.*, classes card/row/surface/badge/kbd, Button primary/ghost/sm/help.
+       Mockups: docs/superpowers/specs/ui-mockups. The Of* brushes below go once the old views are gone. -->
 
   <Application.Resources>
     <ResourceDictionary>
-      <SolidColorBrush x:Key="OfBg" Color="#0A0A0A" />
-      <SolidColorBrush x:Key="OfCard" Color="#141414" />
-      <SolidColorBrush x:Key="OfCardInner" Color="#1A1A1A" />
-      <SolidColorBrush x:Key="OfBorder" Color="#262626" />
-      <SolidColorBrush x:Key="OfAccent" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="OfAccentDim" Color="#1F1F1F" />
-      <SolidColorBrush x:Key="OfButtonBg" Color="#363636" />
-      <SolidColorBrush x:Key="OfButtonHover" Color="#4A4A4A" />
-      <SolidColorBrush x:Key="OfButtonPressed" Color="#262626" />
-      <SolidColorBrush x:Key="OfButtonDisabled" Color="#1F1F1F" />
-      <SolidColorBrush x:Key="OfOnButton" Color="#EDEDED" />
-      <SolidColorBrush x:Key="OfText" Color="#EDEDED" />
-      <SolidColorBrush x:Key="OfMuted" Color="#8C8C8C" />
-      <SolidColorBrush x:Key="OfStrip" Color="#151515" />
-      <SolidColorBrush x:Key="OfWarn" Color="#FFB547" />
-      <SolidColorBrush x:Key="OfError" Color="#FF6B6B" />
-      <SolidColorBrush x:Key="OfHover" Color="#1C1C1C" />
-      <SolidColorBrush x:Key="OfOnAccent" Color="#0A0A0A" />
+      <FontFamily x:Key="Sh.Font">Inter, Segoe UI</FontFamily>
+      <SolidColorBrush x:Key="Sh.Bg" Color="#09090B" />
+      <SolidColorBrush x:Key="Sh.Border" Color="#27272A" />
+      <SolidColorBrush x:Key="Sh.Muted" Color="#18181B" />
+      <SolidColorBrush x:Key="Sh.Input" Color="#3F3F46" />
+      <SolidColorBrush x:Key="Sh.InputHover" Color="#52525B" />
+      <SolidColorBrush x:Key="Sh.Fg" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="Sh.FgMuted" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Sh.FgSubtle" Color="#71717A" />
+      <SolidColorBrush x:Key="Sh.Primary" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="Sh.PrimaryHover" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Sh.PrimaryFg" Color="#18181B" />
+      <SolidColorBrush x:Key="Sh.SuccessBg" Color="#052E16" />
+      <SolidColorBrush x:Key="Sh.SuccessBorder" Color="#14532D" />
+      <SolidColorBrush x:Key="Sh.SuccessFg" Color="#4ADE80" />
+      <SolidColorBrush x:Key="Sh.SuccessDot" Color="#22C55E" />
+      <SolidColorBrush x:Key="Sh.WarnBg" Color="#422006" />
+      <SolidColorBrush x:Key="Sh.WarnBorder" Color="#713F12" />
+      <SolidColorBrush x:Key="Sh.WarnFg" Color="#FBBF24" />
 
-      <!-- Override brush Fluent: toggle & checkbox ikut accent netral. -->
-      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#C4C4C4" />
-      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#0A0A0A" />
-      <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="SliderThumbBackground" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="SliderTrackValueFill" Color="#E5E5E5" />
-      <SolidColorBrush x:Key="ProgressBarForeground" Color="#E5E5E5" />
+      <!-- Fluent control brushes, re-pointed at the tokens -->
+      <SolidColorBrush x:Key="ButtonBackground" Color="#09090B" />
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#18181B" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#27272A" />
+      <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#09090B" />
+      <SolidColorBrush x:Key="ButtonForeground" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#71717A" />
+      <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3F3F46" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#52525B" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#52525B" />
+      <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#27272A" />
+
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="Transparent" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#09090B" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#09090B" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#09090B" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#3F3F46" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#52525B" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#52525B" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="Transparent" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="Transparent" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FAFAFA" />
+
+      <SolidColorBrush x:Key="TextControlBackground" Color="#09090B" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#09090B" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#09090B" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#3F3F46" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#52525B" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="TextControlForeground" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#71717A" />
+      <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="#09090B" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#18181B" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#18181B" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3F3F46" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#52525B" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#52525B" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#09090B" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#27272A" />
+
+      <SolidColorBrush x:Key="ProgressBarForeground" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="ProgressBarBackground" Color="#27272A" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#09090B" />
+
+      <!-- Legacy Of* (old views; removed in the cleanup task) -->
+      <SolidColorBrush x:Key="OfBg" Color="#09090B" />
+      <SolidColorBrush x:Key="OfCard" Color="#09090B" />
+      <SolidColorBrush x:Key="OfCardInner" Color="#18181B" />
+      <SolidColorBrush x:Key="OfBorder" Color="#27272A" />
+      <SolidColorBrush x:Key="OfAccent" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="OfAccentDim" Color="#27272A" />
+      <SolidColorBrush x:Key="OfButtonBg" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="OfButtonHover" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="OfButtonPressed" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="OfButtonDisabled" Color="#27272A" />
+      <SolidColorBrush x:Key="OfOnButton" Color="#18181B" />
+      <SolidColorBrush x:Key="OfText" Color="#FAFAFA" />
+      <SolidColorBrush x:Key="OfMuted" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="OfStrip" Color="#18181B" />
+      <SolidColorBrush x:Key="OfWarn" Color="#FBBF24" />
+      <SolidColorBrush x:Key="OfError" Color="#F87171" />
+      <SolidColorBrush x:Key="OfHover" Color="#18181B" />
+      <SolidColorBrush x:Key="OfOnAccent" Color="#09090B" />
     </ResourceDictionary>
   </Application.Resources>
 
@@ -68,47 +134,298 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#E5E5E5" RegionColor="#0A0A0A" />
+        <ColorPaletteResources x:Key="Dark" Accent="#FAFAFA" RegionColor="#09090B" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
     <Style Selector="Window, UserControl">
-      <Setter Property="Foreground" Value="{DynamicResource OfText}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+      <Setter Property="FontFamily" Value="{DynamicResource Sh.Font}" />
     </Style>
     <Style Selector="TextBlock">
       <Setter Property="FontSize" Value="13" />
     </Style>
 
-    <!-- Kartu & strip -->
+    <!-- ===== Surfaces ===== -->
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="{DynamicResource OfCard}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource OfBorder}" />
+      <Setter Property="Background" Value="{DynamicResource Sh.Bg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Border}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="12" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="18,16" />
     </Style>
+    <!-- A list row inside a card: separator line on top -->
     <Style Selector="Border.row">
-      <Setter Property="Background" Value="{DynamicResource OfCardInner}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource OfBorder}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,9" />
+      <Setter Property="MinHeight" Value="44" />
+    </Style>
+    <Style Selector="Border.surface">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,12" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Input}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgMuted}" />
+    </Style>
+    <Style Selector="Border.badge.success">
+      <Setter Property="Background" Value="{DynamicResource Sh.SuccessBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.SuccessBorder}" />
+    </Style>
+    <Style Selector="Border.badge.success TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Sh.SuccessFg}" />
+    </Style>
+    <Style Selector="Border.badge.success Ellipse">
+      <Setter Property="Fill" Value="{DynamicResource Sh.SuccessDot}" />
+    </Style>
+    <Style Selector="Border.badge.warning">
+      <Setter Property="Background" Value="{DynamicResource Sh.WarnBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.WarnBorder}" />
+    </Style>
+    <Style Selector="Border.badge.warning TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Sh.WarnFg}" />
+    </Style>
+    <Style Selector="Border.badge.warning Ellipse">
+      <Setter Property="Fill" Value="{DynamicResource Sh.WarnFg}" />
+    </Style>
+    <Style Selector="Border.badge Ellipse">
+      <Setter Property="Fill" Value="{DynamicResource Sh.FgSubtle}" />
+      <Setter Property="Width" Value="6" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.kbd">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Input}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="Border.kbd TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#D4D4D8" />
+    </Style>
+    <Style Selector="Border.status-ok, Border.status-todo">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.status-ok">
+      <Setter Property="Background" Value="{DynamicResource Sh.SuccessBg}" />
+    </Style>
+    <Style Selector="Border.status-ok Path">
+      <Setter Property="Stroke" Value="{DynamicResource Sh.SuccessFg}" />
+    </Style>
+    <Style Selector="Border.status-todo">
+      <Setter Property="Background" Value="{DynamicResource Sh.WarnBg}" />
+    </Style>
+    <Style Selector="Border.status-todo TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Sh.WarnFg}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Text ===== -->
+    <Style Selector="TextBlock.h-section">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.desc">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgMuted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.strong">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.warn">
+      <Setter Property="Foreground" Value="{DynamicResource Sh.WarnFg}" />
+    </Style>
+    <Style Selector="TextBlock.stat">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.caps">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+    </Style>
+
+    <!-- ===== Buttons: default = outline ===== -->
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sm">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="10,4" />
+    </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.PrimaryFg}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.PrimaryHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.PrimaryHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.PrimaryFg}" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D4D4D8" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.PrimaryFg}" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Padding" Value="16,9" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Button.primary.sm">
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.ghost /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="#D4D4D8" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <!-- Small "?" that shows its ToolTip.Tip -->
+    <Style Selector="Button.help">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Content" Value="?" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="ToolTip.ShowDelay" Value="100" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+    </Style>
+    <Style Selector="Button.help /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Input}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgSubtle}" />
+    </Style>
+
+    <!-- ===== Inputs ===== -->
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value="" />
+      <Setter Property="OffContent" Value="" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox, NumericUpDown, ComboBox">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+      <Setter Property="MaxWidth" Value="260" />
+    </Style>
+
+    <!-- ===== Tabs (segmented) ===== -->
+    <Style Selector="ListBox.tabs, ListBox.segmented">
+      <Setter Property="Background" Value="{DynamicResource Sh.Muted}" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="2" />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.segmented">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem, ListBox.segmented ListBoxItem">
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.FgMuted}" />
+    </Style>
+    <Style Selector="ListBox.segmented ListBoxItem">
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.segmented ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.segmented ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Sh.Fg}" />
+    </Style>
+
+    <!-- ===== Legacy classes still used by the old views (removed in the cleanup task) ===== -->
     <Style Selector="Border.strip">
       <Setter Property="Background" Value="{DynamicResource OfStrip}" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,6" />
     </Style>
-    <Style Selector="Border.badge">
-      <Setter Property="Background" Value="{DynamicResource OfAccent}" />
-      <Setter Property="CornerRadius" Value="6" />
-    </Style>
     <Style Selector="Border.sep">
       <Setter Property="Height" Value="1" />
       <Setter Property="Background" Value="{DynamicResource OfBorder}" />
     </Style>
-
-    <!-- Teks -->
     <Style Selector="TextBlock.h1">
       <Setter Property="FontSize" Value="18" />
       <Setter Property="FontWeight" Value="Bold" />
@@ -117,85 +434,14 @@
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="TextBlock.label">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource OfMuted}" />
-    </Style>
-    <Style Selector="TextBlock.caps">
-      <Setter Property="Foreground" Value="{DynamicResource OfMuted}" />
-      <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="Consolas,Menlo,Monospace" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="TextBlock.accent">
-      <Setter Property="Foreground" Value="{DynamicResource OfAccent}" />
-    </Style>
-    <Style Selector="TextBlock.warn">
-      <Setter Property="Foreground" Value="{DynamicResource OfWarn}" />
-    </Style>
-    <Style Selector="TextBlock.error">
-      <Setter Property="Foreground" Value="{DynamicResource OfError}" />
-    </Style>
-
-    <!-- Tombol -->
-    <Style Selector="Button">
-      <Setter Property="CornerRadius" Value="6" />
-    </Style>
-    <Style Selector="Button.accent">
-      <Setter Property="Background" Value="{DynamicResource OfButtonBg}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfOnButton}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Padding" Value="16,8" />
-    </Style>
-    <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfButtonBg}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfOnButton}" />
-    </Style>
-    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfButtonHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfOnButton}" />
-    </Style>
-    <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfButtonPressed}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfOnButton}" />
-    </Style>
-    <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfButtonDisabled}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfMuted}" />
-    </Style>
-
-    <!-- Toggle tanpa teks On/Off -->
-    <Style Selector="ToggleSwitch">
-      <Setter Property="OnContent" Value="" />
-      <Setter Property="OffContent" Value="" />
-      <Setter Property="MinWidth" Value="0" />
-    </Style>
-
-    <!-- Tab strip atas -->
-    <Style Selector="ListBox.tabs">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="ListBox.tabs ListBoxItem">
-      <Setter Property="Padding" Value="16,9" />
-      <Setter Property="Margin" Value="0,0,4,0" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Foreground" Value="{DynamicResource OfMuted}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfHover}" />
-    </Style>
-    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfAccentDim}" />
-      <Setter Property="Foreground" Value="{DynamicResource OfAccent}" />
-    </Style>
-    <Style Selector="ListBox.tabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource OfAccentDim}" />
       <Setter Property="Foreground" Value="{DynamicResource OfAccent}" />
     </Style>
   </Application.Styles>
