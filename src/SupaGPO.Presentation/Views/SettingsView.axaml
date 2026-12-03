@@ -3,7 +3,203 @@
              xmlns:vm="clr-namespace:SupaGPO.Presentation.ViewModels"
              x:DataType="vm:SettingsViewModel"
              x:Class="SupaGPO.Presentation.Views.SettingsView">
-  <Border Classes="card">
-    <TextBlock Text="Settings" Classes="h-section" />
-  </Border>
+
+  <UserControl.Styles>
+    <!-- 3 × 3 overlay position picker -->
+    <Style Selector="Button.cell">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Margin" Value="3" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.cell /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Border}" />
+    </Style>
+    <Style Selector="Button.cell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Input}" />
+    </Style>
+    <Style Selector="Button.cell.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sh.Primary}" />
+    </Style>
+    <Style Selector="Expander">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0,8,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,16,*">
+    <!-- ===== Left: overlay + hotkey ===== -->
+    <StackPanel Spacing="16">
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Overlay" Classes="h-section" />
+              <TextBlock Text="Status shown on top of Roblox" Classes="desc" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowOverlay}" VerticalAlignment="Top" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,16,*">
+            <Border Background="{DynamicResource Sh.Muted}" BorderBrush="{DynamicResource Sh.Input}" BorderThickness="1"
+                    CornerRadius="8" Padding="5">
+              <ItemsControl ItemsSource="{Binding AnchorCells}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="3" Rows="3" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AnchorCell">
+                    <Button Classes="cell" Classes.selected="{Binding Selected}" Command="{Binding PickCommand}"
+                            ToolTip.Tip="{Binding Name}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="Position" Classes="strong" />
+              <TextBlock Text="{Binding PositionText}" Classes="desc" />
+              <Button Content="Drag it in game" Command="{Binding DragOverlayCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Start / stop hotkey" Classes="h-section" />
+            <TextBlock Text="Works while Roblox is focused" Classes="desc" />
+          </StackPanel>
+          <Button Grid.Column="1" Command="{Binding ChangeHotkeyCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding Hotkey}" FontWeight="Bold" IsVisible="{Binding !BindingKey}" />
+              <TextBlock Text="{Binding HotkeyButtonText}" FontWeight="Normal" Foreground="{DynamicResource Sh.FgMuted}" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+    </StackPanel>
+
+    <!-- ===== Right: offsets + advanced ===== -->
+    <StackPanel Grid.Column="2" Spacing="16">
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="14">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Roblox offsets" Classes="h-section" />
+            <TextBlock Text="Update after every Roblox update" Classes="desc" />
+          </StackPanel>
+          <Border Classes="surface">
+            <Grid ColumnDefinitions="Auto,12,*">
+              <Panel VerticalAlignment="Center">
+                <Border Classes="status-ok" IsVisible="{Binding OffsetsOk}">
+                  <Path Data="M0,3.5 L3.2,6.7 L9,0.5" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border Classes="status-todo" IsVisible="{Binding !OffsetsOk}"><TextBlock Text="!" /></Border>
+              </Panel>
+              <StackPanel Grid.Column="2" Spacing="2">
+                <TextBlock Text="{Binding OffsetsTitle}" Classes="strong" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding OffsetsDetail}" Classes="hint" Foreground="{DynamicResource Sh.FgMuted}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="primary sm" Content="Update offsets" Command="{Binding UpdateOffsetsCommand}" />
+            <Button Classes="sm" Content="Reload from file" Command="{Binding ReloadOffsetsCommand}" />
+          </StackPanel>
+          <Expander Header="Source URL…">
+            <TextBox Text="{Binding OffsetsUrl}" Watermark="https://…/offsets.json" />
+          </Expander>
+          <TextBlock Text="{Binding OffsetsStatus}" Classes="hint" IsVisible="{Binding HasOffsetsStatus}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="20,16,20,14">
+        <StackPanel>
+          <StackPanel Spacing="3" Margin="0,0,0,12">
+            <TextBlock Text="Advanced" Classes="h-section" />
+            <TextBlock Text="Only when something is not working" Classes="desc" />
+          </StackPanel>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Test the bait refill once" Classes="label" />
+              <Button Grid.Column="1" Classes="sm" Content="Run" Command="{Binding TestRefillCommand}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Save a GUI dump for a bug report" Classes="label" />
+              <Button Grid.Column="1" Classes="sm" Content="Dump" Command="{Binding DumpGuiCommand}" />
+            </Grid>
+          </Border>
+          <Border Classes="row" IsVisible="{Binding HasSpot}">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Forget the saved fishing spot" Classes="label" />
+                <TextBlock Text="Fishing then casts where you stand" Classes="hint" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="sm" Content="Forget" Command="{Binding ForgetSpotCommand}" />
+            </Grid>
+          </Border>
+          <Border Classes="row">
+            <Expander>
+              <Expander.Header>
+                <TextBlock Text="Screen-detection fallback" Classes="label" />
+              </Expander.Header>
+              <StackPanel Spacing="10">
+                <TextBlock Classes="hint"
+                           Text="Used only when the game's bait vendor cannot be found: walks toward a spot you saved." />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Walk to the bait vendor" Classes="label" FontSize="13" />
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoWalkToBait}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Give up walking after" Classes="label" FontSize="13" />
+                  <NumericUpDown Grid.Column="1" ShowButtonSpinner="False" FormatString="0" Increment="1" Width="110"
+                                 Minimum="5" Maximum="120" Value="{Binding WalkTimeoutSec}">
+                    <NumericUpDown.InnerRightContent>
+                      <TextBlock Text="s" Foreground="{DynamicResource Sh.FgSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    </NumericUpDown.InnerRightContent>
+                  </NumericUpDown>
+                </Grid>
+                <Button Classes="sm" Content="Save bait vendor spot (stand at the vendor)" Command="{Binding SaveVendorCommand}"
+                        HorizontalAlignment="Left" />
+              </StackPanel>
+            </Expander>
+          </Border>
+          <Border Classes="row">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="Own route to Blacksmith Sen" Classes="label" />
+                  <Button Classes="help"
+                          ToolTip.Tip="Only needed if the built-in route stops working. Record: stand at your fishing spot, press Record, walk to Blacksmith Sen. It stops by itself at his prompt." />
+                </StackPanel>
+                <TextBlock Text="{Binding RouteText}" Classes="hint" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="sm" Classes.primary="{Binding RecordingRoute}" Content="{Binding RecordButtonText}"
+                        Command="{Binding RecordRouteCommand}" />
+                <Button Classes="sm ghost" Content="Cancel" Command="{Binding CancelRecordCommand}"
+                        IsVisible="{Binding RecordingRoute}" />
+                <Button Classes="sm" Content="Import" Command="{Binding ImportRouteCommand}" IsVisible="{Binding NotRecording}"
+                        ToolTip.Tip="Copies the route recorded by the original macro, if it is on this PC." />
+                <Button Classes="sm ghost" Content="Use built-in" Command="{Binding UseBuiltInRouteCommand}"
+                        IsVisible="{Binding HasOwnRoute}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <TextBlock Text="{Binding ToolStatus}" Classes="hint" Margin="0,10,0,0" IsVisible="{Binding HasToolStatus}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
 </UserControl>

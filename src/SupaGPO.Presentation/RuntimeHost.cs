@@ -103,9 +103,10 @@ public sealed class RuntimeHost : IDisposable
         var baitSelector = new FishingBaitSelector(() => baitGui.Read(Settings.Fishing.Bait), new GuiClicker(_input));
         _baitShop = new BaitShopGui(_characterReader.Instances, LocalPlayerForReel, baitGui);
         var fishSeller = new FishSellerGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui);
+        _senGui = new SenCraftGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui, fishSeller);
         var craft = new LegendaryCraftRunner(_input, walker, CharacterPosition, () => _characterReader.Character,
             () => _screen.GetClientRect(ProcessId),
-            new SenCraftGui(_characterReader.Instances, LocalPlayerForReel, _baitShop, baitGui, fishSeller), new GuiClicker(_input));
+            _senGui, new GuiClicker(_input));
         var commonRefill = new CommonBaitRefill(_baitShop,
             _input, new GuiClicker(_input),
             () => new RefillPolicy(Settings.Fishing.RefillWhen, Settings.Fishing.RefillThreshold, Settings.Fishing.RefillEvery,
@@ -322,6 +323,22 @@ public sealed class RuntimeHost : IDisposable
 
     public void SetOverlayVisible(bool visible) => OverlayVisible = visible;
 
+    /// <summary>Where the overlay sits over Roblox; setting it moves the overlay (<see cref="OverlayPlacementChanged"/>).</summary>
+    public Core.Overlay.OverlayPlacement OverlayPlacement
+    {
+        get => Settings.General.Placement;
+        set
+        {
+            Settings.General = Settings.General with
+            {
+                OverlayAnchor = value.Anchor, OverlayOffsetX = value.OffsetX, OverlayOffsetY = value.OffsetY,
+            };
+            OverlayPlacementChanged?.Invoke();
+        }
+    }
+
+    public event Action? OverlayPlacementChanged;
+
     public void AttachRoblox()
     {
         var ok = _reader.TryAttach(out var status);
@@ -433,6 +450,105 @@ public sealed class RuntimeHost : IDisposable
         RouteSource.BuiltIn => "Built in · nothing to set up",
         _ => "No route: Auto Craft cannot run",
     };
+
+    /// <summary>Forgets the player's own route: Auto Craft goes back to the built-in one.</summary>
+    public string UseBuiltInRoute()
+    {
+        try
+        {
+            if (File.Exists(DefaultRoutePath)) File.Delete(DefaultRoutePath);
+        }
+        catch (Exception ex) { return $"Could not remove the own route: {ex.Message}"; }
+        if (!string.IsNullOrWhiteSpace(Settings.Fishing.CraftRoutePath))
+            Settings.Fishing = Settings.Fishing with { CraftRoutePath = "" };
+        InvalidateRoute();
+        return Source == RouteSource.BuiltIn ? "Using the built-in route." : "Own route removed. No built-in route in this build.";
+    }
+
+    // ===== Route recording: walk from the fishing spot to Blacksmith Sen =====
+
+    private SenCraftGui _senGui = null!;
+    private readonly RouteRecorder _recorder = new();
+    private readonly object _recordLock = new();
+    private Timer? _recordTimer;
+
+    public bool RecordingRoute => _recorder.Recording;
+    public int RecordedPoints => _recorder.Count;
+
+    /// <summary>Last result of a recording, for the Settings page (also set when it stops by itself at Sen).</summary>
+    public string RouteRecordStatus { get; private set; } = "";
+
+    /// <summary>Starts sampling the character's position every 100 ms; stops by itself at Sen's prompt.</summary>
+    public string StartRouteRecording()
+    {
+        lock (_recordLock)
+        {
+            if (_macro.Running) return RouteRecordStatus = "Stop fishing first.";
+            if (!IsAttached) return RouteRecordStatus = "Roblox is not attached.";
+            if (_recorder.Recording) return RouteRecordStatus = "Already recording.";
+            LocalPlayerForReel();
+            if (CharacterPosition() is not { } at) return RouteRecordStatus = "Character not found: stand in the game first.";
+            _recorder.Start(at, Environment.TickCount64);
+            _recordTimer = new Timer(_ => RecordTick(), null, 100, 100);
+            AppLog.Line("Route recording started.");
+            return RouteRecordStatus = "Recording: walk from your fishing spot to Blacksmith Sen.";
+        }
+    }
+
+    private void RecordTick()
+    {
+        bool atSen;
+        lock (_recordLock)
+        {
+            if (!_recorder.Recording) return;
+            try
+            {
+                if (CharacterPosition() is { } at) _recorder.Sample(at, Environment.TickCount64);
+                atSen = _senGui.SenPromptVisible(out _);
+            }
+            catch (Exception ex) { AppLog.Line($"Route recording sample failed: {ex.Message}"); return; }
+        }
+        if (atSen) StopRouteRecording(save: true);
+    }
+
+    /// <summary>Stops recording; when <paramref name="save"/> the route becomes the own route (fishing spot → Sen).</summary>
+    public string StopRouteRecording(bool save)
+    {
+        lock (_recordLock)
+        {
+            _recordTimer?.Dispose();
+            _recordTimer = null;
+            if (!_recorder.Recording) return RouteRecordStatus;
+            if (!save)
+            {
+                _recorder.Cancel();
+                return RouteRecordStatus = "Recording cancelled.";
+            }
+            try
+            {
+                int points = _recorder.Count;
+                string json = _recorder.Finish();
+                Directory.CreateDirectory(_settingsDir);
+                File.WriteAllText(DefaultRoutePath, json);
+                if (!string.IsNullOrWhiteSpace(Settings.Fishing.CraftRoutePath))
+                    Settings.Fishing = Settings.Fishing with { CraftRoutePath = "" };
+                InvalidateRoute();
+                AppLog.Line($"Route recorded: {points} points → {DefaultRoutePath}");
+                return RouteRecordStatus = $"Route saved ({points} points). Auto Craft uses it now.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                _recorder.Cancel();
+                return RouteRecordStatus = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                _recorder.Cancel();
+                AppLog.Error("Route save", ex);
+                return RouteRecordStatus = $"Could not save the route: {ex.Message}";
+            }
+        }
+    }
 
     /// <summary>
     /// Copies the newest fishing-crafting-route.json from the original macro's unpacked runtime
@@ -684,6 +800,7 @@ public sealed class RuntimeHost : IDisposable
     {
         _fruitTimer.Dispose();
         _webhookTimer.Dispose();
+        _recordTimer?.Dispose();
         _attachTimer.Dispose();
         _hotkeyTimer.Dispose();
         _macro.Stop();
