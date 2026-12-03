@@ -65,6 +65,7 @@ public sealed class SpotEditSession(IInput input, RouteWalker walker, Func<Vecto
     public void Cancel()
     {
         walker.Cancel();
+        facing.Abort();
         input.ReleaseAllButtons();
         Enter(SpotEditState.Cancelled, "");
     }

@@ -165,4 +165,81 @@ public class FacingAlignerTests
             statuses);
         macro.Stop();
     }
+
+    [Fact]
+    public void Abort_WhileShiftLockIsOn_TurnsItOff()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 90);
+        var a = new FacingAligner(input, body.Body, body.Camera);
+        Assert.Equal(FacingState.Working, a.Step(0));
+        Assert.Equal(1, ShiftTaps(input));
+
+        a.Abort();
+
+        Assert.Equal(2, ShiftTaps(input));
+    }
+
+    [Fact]
+    public void Abort_WhenShiftLockIsOff_PressesNothing()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 5);
+        var a = new FacingAligner(input, body.Body, body.Camera);
+        a.Step(0);
+
+        a.Abort();
+
+        Assert.Equal(0, ShiftTaps(input));
+    }
+
+    [Fact]
+    public void Macro_FacingFails_HintStaysOnScreenThenNextCastSkipsShift()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 180) { IgnoresShift = true };
+        var spot = new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.5, 0.5, DateTime.UtcNow);
+        var settings = new FishingSettings(AutoRefillBait: false, RestoreCamera: false, BiteTimeoutSec: 5);
+        var macro = new GpoFishingMacro(input, new GpoFishingMacroTests.FakeScreen(), () => settings,
+            () => 1234, () => 0, autoThread: false, setup: () => spot,
+            facing: new FacingAligner(input, body.Body, body.Camera));
+        long t = 0;
+        var shown = new List<(long T, string Status)>();
+        macro.StatusChanged += () => shown.Add((t, macro.StatusText));
+        macro.Start();
+        int casts = 0;
+        var phase = macro.Phase;
+        for (; t < 20_000 && casts < 2; t += 10)
+        {
+            macro.Step(t);
+            if (macro.Phase == FishingPhase.CastUp && phase != FishingPhase.CastUp) casts++;
+            phase = macro.Phase;
+        }
+
+        Assert.Equal(2, casts);
+        const string hint = "Character is not facing the water. Turn on Shift Lock Switch in Roblox settings. · fishing anyway";
+        int i = shown.FindIndex(s => s.Status == hint);
+        Assert.True(i >= 0 && i + 1 < shown.Count);
+        Assert.True(shown[i + 1].T - shown[i].T >= 1000, "the hint is replaced before it can be read");
+        Assert.Equal(4, ShiftTaps(input));   // the second cast does not try again within the minute
+        macro.Stop();
+    }
+
+    [Fact]
+    public void Macro_StopBetweenTheShiftPresses_TurnsShiftLockOff()
+    {
+        var input = new FakeInput();
+        var body = new SimBody(input, bodyDeg: 90);
+        var macro = new GpoFishingMacro(input, new GpoFishingMacroTests.FakeScreen(),
+            () => new FishingSettings(AutoRefillBait: false, RestoreCamera: false), () => 1234, () => 0,
+            autoThread: false, setup: () => new FishingSetup(0, 0, 0, 0, 1, 0, 1, 0.5, 0.5, DateTime.UtcNow),
+            facing: new FacingAligner(input, body.Body, body.Camera));
+        macro.Start();
+        for (long t = 0; t < 10_000 && ShiftTaps(input) == 0; t += 10) macro.Step(t);
+        Assert.Equal(1, ShiftTaps(input));
+
+        macro.Stop();
+
+        Assert.Equal(2, ShiftTaps(input));
+    }
 }

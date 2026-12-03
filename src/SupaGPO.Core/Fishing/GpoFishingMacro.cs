@@ -71,6 +71,11 @@ public sealed class GpoFishingMacro
     private readonly CameraAligner? _camera;
     private readonly FacingAligner? _facing;   // turns the character to the camera before a cast
     private bool _facingReported;
+    private long _facingRetryAt;   // after a failure: no Shift presses until the next walk or for CameraRetryMs
+    private long _facingHintUntil;
+
+    /// <summary>How long the facing failure stays on screen before the cast.</summary>
+    public const int FacingHintMs = 1500;
     private long _cameraRetryAt;
     /// <summary>After a failed camera restore, fish as is and try again this much later.</summary>
     public const int CameraRetryMs = 60_000;
@@ -183,6 +188,9 @@ public sealed class GpoFishingMacro
             _equipAttempts = 0;
             _equipRetryAt = 0;
             _spotChecked = false;
+            _facing?.Reset();
+            _facingReported = false;
+            _facingRetryAt = _facingHintUntil = 0;
             _camera?.Reset();
             _cameraRetryAt = 0;
             _walkingToVendor = false;
@@ -220,6 +228,7 @@ public sealed class GpoFishingMacro
             _thread?.Join(1500);
             _thread = null;
             Running = false;
+            _facing?.Abort();
             _craft?.Cancel();
             _spotWalker?.Cancel();
             if (_spotWalker is not null) _spotWalker.ArriveRadius = FishingSpotApproach.ArriveStuds;
@@ -546,6 +555,8 @@ public sealed class GpoFishingMacro
     private int? FaceCamera(long now)
     {
         if (_facing is null || _setup() is null) return null;
+        if (now < _facingHintUntil) return (int)(_facingHintUntil - now);   // keep the failure readable
+        if (now < _facingRetryAt) return null;
         switch (_facing.Step(now))
         {
             case FacingState.Working:
@@ -553,10 +564,12 @@ public sealed class GpoFishingMacro
                 return _facing.WaitMs;
             case FacingState.Failed when !_facingReported:
                 _facingReported = true;
+                _facingRetryAt = now + CameraRetryMs;
+                _facingHintUntil = now + FacingHintMs;
                 AppLog.Line($"Facing: {_facing.Status}");
                 _debug?.Log(now, $"FACING failed: {_facing.Status}");
                 SetStatus($"{_facing.Status} · fishing anyway");
-                return null;
+                return FacingHintMs;
             default:
                 return null;
         }
@@ -1060,6 +1073,7 @@ public sealed class GpoFishingMacro
     private void Enter(FishingPhase phase, long now)
     {
         Phase = phase;
+        if (phase is FishingPhase.WalkToSpot or FishingPhase.Craft) _facingRetryAt = 0;   // a walk turns the character again
         SetStatus(phase switch
         {
             FishingPhase.EquipRod => "Equipping rod…",

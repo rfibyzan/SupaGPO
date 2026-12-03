@@ -1025,7 +1025,7 @@ public sealed class RuntimeHost : IDisposable
 
     private void PollHotkey()
     {
-        if (SpotSessionOpen && !IsAttached) EndSpotSession();   // Roblox closed during a session
+        EndSpotSessionIfRobloxGone();
         if (HotkeyCaptureActive) { _hotkeyWasDown = _hotkey.IsHotkeyPressed(); return; }
 
         bool down = _hotkey.IsHotkeyPressed();
@@ -1035,6 +1035,18 @@ public sealed class RuntimeHost : IDisposable
             AppLog.Line($"Hotkey toggled -> fishing={_macro.Running}");
         }
         _hotkeyWasDown = down;
+    }
+
+    private long _spotWindowCheckAt;
+
+    /// <summary>Roblox closed or its window is gone: a session layer must not stay over the desktop.</summary>
+    private void EndSpotSessionIfRobloxGone()
+    {
+        if (!SpotSessionOpen || Environment.TickCount64 < _spotWindowCheckAt) return;
+        _spotWindowCheckAt = Environment.TickCount64 + 1000;
+        if (IsAttached && RobloxWindowRect is not null) return;
+        SpotMessage = ("Roblox closed: the fishing spot session ended.", DateTime.UtcNow);
+        EndSpotSession();
     }
 
     private volatile bool _hotkeyWasDown;

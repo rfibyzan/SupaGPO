@@ -35,6 +35,13 @@ public sealed class FacingAligner(IInput input, Func<(double X, double Z)?> char
         Status = "";
     }
 
+    /// <summary>Stops mid-turn: if shift lock was left on, turns it off (a locked cursor sits at screen centre).</summary>
+    public void Abort()
+    {
+        if (_phase == Phase.ShiftOff) input.TapKey(ShiftKey);
+        Reset();
+    }
+
     public FacingState Step(long now)
     {
         if (_phase == Phase.Done) return _result;

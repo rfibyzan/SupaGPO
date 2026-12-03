@@ -165,4 +165,17 @@ public class SpotEditSessionTests
         Assert.Empty(w.Input.HeldKeys);
         Assert.Contains("ReleaseAll", w.Input.Calls);
     }
+
+    [Fact]
+    public void Cancel_BetweenTheShiftPresses_TurnsShiftLockOff()
+    {
+        var w = new World();
+        w.Session.Begin(w.Spot, 0);
+        for (int i = 0; i < 2000 && w.Input.Calls.Count(c => c == $"TapKey{FacingAligner.ShiftKey}") == 0; i++)
+            w.T += w.Session.Step(w.T);
+
+        w.Session.Cancel();
+
+        Assert.Equal(2, w.Input.Calls.Count(c => c == $"TapKey{FacingAligner.ShiftKey}"));
+    }
 }
