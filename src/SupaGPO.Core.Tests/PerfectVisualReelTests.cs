@@ -145,6 +145,30 @@ public class PerfectVisualReelTests
         Assert.Equal(0.4, r.Metrics.Bar, 5);
     }
 
+    /// <summary>
+    /// GPO rebuilt the minigame UI (rod put away and taken out, after an Auto Craft trip): the old Player is gone from
+    /// the Frame, but its freed memory still names the Frame as parent and holds garbage.
+    /// </summary>
+    [Fact]
+    public void Reader_UiRebuilt_StaleCachedChildIsDroppedOnTheNextRead()
+    {
+        var g = new FishingGui();
+        var reader = g.Reader();
+        Assert.True(reader.Read()!.Active);
+
+        g.Mem.RemoveChild(g.Frame, g.Player);
+        g.Set(g.Player, 1.7f, 0.2f);
+        long fresh = g.Mem.NewInstance("Player", "Frame", g.Frame);
+        g.Set(fresh, 0.4f, 0.2f);
+
+        Assert.Null(reader.Read());   // the stale child is read once
+        Assert.Contains("out of range", reader.LastFailure);
+        var again = reader.Read();
+        Assert.NotNull(again);
+        Assert.Equal(0.4f, again!.PlayerY);
+        Assert.Null(reader.LastFailure);
+    }
+
     [Fact]
     public void Reader_InactiveWhenHiddenOrCompleted_MissingWithoutBill()
     {

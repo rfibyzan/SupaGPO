@@ -1,3 +1,5 @@
+using System.Globalization;
+using SupaGPO.Core.Diagnostics;
 using SupaGPO.Core.Roblox;
 
 namespace SupaGPO.Core.Fishing;
@@ -28,6 +30,9 @@ public sealed class FishingUiReader(RobloxInstances inst, Func<long> localPlayer
 {
     private long _playerGui, _bill, _frame, _info, _player, _goal;
 
+    /// <summary>Why the last read was unreadable; null after a good read.</summary>
+    public string? LastFailure { get; private set; }
+
     /// <summary>Cached FindFirstChild: the cached child is kept while its Parent is still <paramref name="parent"/>.</summary>
     private long Child(ref long cache, long parent, string name)
     {
@@ -40,7 +45,7 @@ public sealed class FishingUiReader(RobloxInstances inst, Func<long> localPlayer
     public FishingUiReading? Read()
     {
         long lp = localPlayer();
-        if (lp == 0) return null;
+        if (lp == 0) return Fail("LocalPlayer not found");
         long playerGui = Child(ref _playerGui, lp, "PlayerGui");
         long bill = Child(ref _bill, playerGui, "FishingUIBill");
         if (bill == 0) return FishingUiReading.Missing;
@@ -57,12 +62,27 @@ public sealed class FishingUiReader(RobloxInstances inst, Func<long> localPlayer
         if (!inst.TryGetUDim2(player, "GuiObject.Position", out var pPos)
             || !inst.TryGetUDim2(goal, "GuiObject.Position", out var gPos)
             || !inst.TryGetUDim2(player, "GuiObject.Size", out var pSize))
-            return null;
+            return Fail($"Player or Goal not readable (Player {(player != 0 ? "found" : "missing")}, Goal {(goal != 0 ? "found" : "missing")})");
 
-        if (!float.IsFinite(pPos.YScale + gPos.YScale + pSize.YScale)) return null;
-        if (pPos.YScale is < 0 or > 1 || gPos.YScale is < 0 or > 1 || pSize.YScale is <= 0 or > 1) return null;
-        if (pPos.YOffset != 0 || gPos.YOffset != 0 || pSize.YOffset != 0) return null;
+        string values = string.Create(CultureInfo.InvariantCulture,
+            $"player {pPos.YScale}+{pPos.YOffset}, goal {gPos.YScale}+{gPos.YOffset}, height {pSize.YScale}+{pSize.YOffset}");
+        if (!float.IsFinite(pPos.YScale + gPos.YScale + pSize.YScale)) return Fail($"not a number ({values})");
+        if (pPos.YScale is < 0 or > 1 || gPos.YScale is < 0 or > 1 || pSize.YScale is <= 0 or > 1) return Fail($"out of range ({values})");
+        if (pPos.YOffset != 0 || gPos.YOffset != 0 || pSize.YOffset != 0) return Fail($"pixel offset set ({values})");
+        LastFailure = null;
         return new FishingUiReading(true, bill, pPos.YScale, gPos.YScale, pSize.YScale);
+    }
+
+    /// <summary>
+    /// An unreadable minigame: logs why (once per reason) and drops every cached child, so the next read finds the
+    /// UI again instead of re-reading an element GPO has since replaced.
+    /// </summary>
+    private FishingUiReading? Fail(string why)
+    {
+        if (why != LastFailure) AppLog.Line($"Fishing reader: minigame unreadable · {why}");
+        LastFailure = why;
+        _playerGui = _bill = _frame = _info = _player = _goal = 0;
+        return null;
     }
 
     /// <summary>0x14050E3B0: trimmed text, end-trimmed of '.', '!', '…', equals "Fishing completed" or "fishing complete" (any case).</summary>
