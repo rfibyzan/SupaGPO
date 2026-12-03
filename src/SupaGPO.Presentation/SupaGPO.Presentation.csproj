@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>SupaGPO.Presentation</RootNamespace>
     <UseWPF>false</UseWPF>
+    <ApplicationIcon>Assets\supagpo.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,8 @@
     <!-- Finger Paint (SIL OFL 1.1, license next to it): the display font for titles and big numbers -->
     <AvaloniaResource Include="Assets\Fonts\FingerPaint-Regular.ttf" />
     <None Include="Assets\Fonts\FingerPaint-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Slanted S, rendered per size from docs/design (pack-ico.ps1) -->
+    <AvaloniaResource Include="Assets\supagpo.ico" />
   </ItemGroup>
 
   <ItemGroup>

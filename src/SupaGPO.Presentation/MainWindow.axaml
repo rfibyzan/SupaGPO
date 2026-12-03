@@ -7,6 +7,7 @@
         x:Class="SupaGPO.Presentation.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="SupaGPO"
+        Icon="/Assets/supagpo.ico"
         Width="960" Height="680" MinWidth="780" MinHeight="520"
         Background="{DynamicResource Sh.Bg}">
 
