@@ -15,8 +15,31 @@ public class WebhookViewModel : ObservableObject, IPageViewModel
     private static readonly StatusSnapshot SamplePrevious = new("PlayerName123", 1_188_200, 214, 111, TimeSpan.FromMinutes(90));
 
     public ICommand TestCommand { get; }
+    public ICommand CopyCommand { get; }
 
-    public WebhookViewModel() => TestCommand = new RelayCommand(_ => Test());
+    /// <summary>Puts text on the clipboard; set by the view, which owns the clipboard.</summary>
+    public Func<string, Task>? CopyToClipboard { get; set; }
+
+    public WebhookViewModel()
+    {
+        TestCommand = new RelayCommand(_ => Test());
+        CopyCommand = new RelayCommand(_ => Copy());
+    }
+
+    private async void Copy()
+    {
+        if (WebhookUrl.Length == 0) { Status = "Nothing to copy: paste a webhook URL first."; return; }
+        if (CopyToClipboard is null) return;
+        try
+        {
+            await CopyToClipboard(WebhookUrl);
+            Status = "Webhook URL copied.";
+        }
+        catch
+        {
+            Status = "Could not copy: the clipboard is busy. Try again.";
+        }
+    }
 
     private WebhookSettings W => _host.Settings.Webhook;
 

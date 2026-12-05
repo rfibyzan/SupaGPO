@@ -1,6 +1,7 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Input;
 
 namespace SupaGPO.Presentation.Views;
 
@@ -16,6 +17,22 @@ public class SecretTextBox : TextBox
     public bool Masked => PasswordChar != default && !RevealPassword;
 
     protected override AutomationPeer OnCreateAutomationPeer() => new SecretTextBoxAutomationPeer(this);
+
+    /// <summary>
+    /// The stock text box refuses Ctrl+C for any password box, even while it shows the text. Copy the selection
+    /// (or the whole text when nothing is selected) instead.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.C && e.KeyModifiers == KeyModifiers.Control && !string.IsNullOrEmpty(Text))
+        {
+            string selected = SelectedText;
+            TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(selected.Length > 0 ? selected : Text);
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
 
     private sealed class SecretTextBoxAutomationPeer(SecretTextBox owner) : ControlAutomationPeer(owner), IValueProvider
     {

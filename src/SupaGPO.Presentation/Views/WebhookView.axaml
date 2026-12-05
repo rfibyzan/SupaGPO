@@ -21,12 +21,14 @@
             <TextBlock Text="Discord webhook" Classes="h-section" />
             <TextBlock Text="Channel settings → Integrations → Webhooks → Copy URL" Classes="desc" />
           </StackPanel>
-          <Grid ColumnDefinitions="*,8,Auto">
+          <Grid ColumnDefinitions="*,8,Auto,8,Auto">
             <!-- Masked unless focused: the URL is a secret and players often stream -->
             <local:SecretTextBox AutomationProperties.Name="Discord webhook URL" Text="{Binding WebhookUrl}"
                                  PasswordChar="•" RevealPassword="{Binding $self.IsFocused}"
                                  Watermark="https://discord.com/api/webhooks/…" />
-            <Button Grid.Column="2" Content="Send test" Command="{Binding TestCommand}" />
+            <Button Grid.Column="2" Content="Copy" Command="{Binding CopyCommand}"
+                    ToolTip.Tip="Copy the webhook URL, for example to paste it into SupaGPO on another account" />
+            <Button Grid.Column="4" Content="Send test" Command="{Binding TestCommand}" />
           </Grid>
           <TextBlock Text="{Binding Status}" Classes="hint" IsVisible="{Binding HasStatus}" />
         </StackPanel>
