@@ -13,7 +13,7 @@
       <!-- Text: Segoe UI, the Windows UI font (the app is Windows-only). Display: Finger Paint, bundled, for the
            brand, card titles, big numbers and the Start button: the hand-painted look of Grand Piece Online. -->
       <FontFamily x:Key="Sh.Font">Segoe UI</FontFamily>
-      <FontFamily x:Key="Sh.Display">avares://SupaGPO.Presentation/Assets/Fonts#Finger Paint</FontFamily>
+      <FontFamily x:Key="Sh.Display">avares://SupaGPO/Assets/Fonts#Finger Paint</FontFamily>
       <SolidColorBrush x:Key="Sh.Bg" Color="#09090B" />
       <SolidColorBrush x:Key="Sh.Border" Color="#27272A" />
       <SolidColorBrush x:Key="Sh.Muted" Color="#18181B" />

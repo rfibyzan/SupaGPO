@@ -15,7 +15,7 @@ SupaGPO only reads Roblox's memory and sends normal keyboard and mouse input. It
 ## Download and run
 
 Get the latest build from the [Releases](https://github.com/rfibyzan/SupaGPO/releases) page, unzip it anywhere and
-run `SupaGPO.Presentation.exe`. To build it yourself, see [Development](#development).
+run `SupaGPO.exe`. To build it yourself, see [Development](#development).
 
 ## First-time setup
 
@@ -36,8 +36,11 @@ All of them are on the Automation page and can be switched on or off while you f
 | Automation | What it does | What it needs |
 |---|---|---|
 | Refill Common bait | Walks to the bait vendor and buys more when you run low | Nothing: the vendor is found automatically |
-| Sell fish | Sells Common, Rare and Epic fish on start and every N catches. Legendary fish are kept | Nothing: the buyer is found automatically |
+| Sell fish | Sells the rarities you tick (Common, Rare and Epic by default, Legendary too if you want) on start and every N catches, without taking Peli past 1,000,000: a stack whose Sell All would go over is sold one fish at a time | Nothing: the buyer is found automatically |
 | Auto Craft Legendary bait | Walks to Blacksmith Sen, crafts Legendary bait and walks back | Nothing: the route to Sen is built in |
+
+Catch counts for Auto Craft, Sell fish and "Refill every N catches" carry over when you stop and start fishing again:
+stopping at 140 of 150 leaves 10 to go. They start from zero when SupaGPO is closed.
 
 If the built-in route to Sen stops working (for example after a map change), record your own: Settings → Advanced →
 Record, then walk from your fishing spot to Sen. Recording stops by itself at his prompt. **Use built-in** goes back
@@ -87,7 +90,7 @@ Files live in `%APPDATA%\SupaGPO`:
 ## Development
 
 C# / .NET 8 / Avalonia 11. The .NET 8 SDK is installed per user at `D:\Tools\dotnet`; put it on the PATH for each
-shell session. Stop a running `SupaGPO.Presentation.exe` before building, since it locks the DLLs.
+shell session. Stop a running `SupaGPO.exe` before building, since it locks the DLLs.
 
 ```powershell
 $env:Path = "D:\Tools\dotnet;" + $env:Path

@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>SupaGPO.Presentation</RootNamespace>
+    <!-- The exe is SupaGPO.exe; the code keeps the SupaGPO.Presentation namespace -->
+    <AssemblyName>SupaGPO</AssemblyName>
     <UseWPF>false</UseWPF>
     <ApplicationIcon>Assets\supagpo.ico</ApplicationIcon>
   </PropertyGroup>
