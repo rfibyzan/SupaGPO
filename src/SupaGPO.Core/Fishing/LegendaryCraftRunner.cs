@@ -41,8 +41,19 @@ public sealed class LegendaryCraftRunner
     private FishingSettings _settings = new();
     private long _since, _character, _nextAt;
     private int _tries, _barClicks, _baitRoom, _interactTries;
+    // The fish this trip put in the slot; null = the slot holds nothing we chose (it can come back filled from the
+    // last trip, "1/1" with no name or stack size), so a fish is picked again to learn the stack.
     private string? _craftingFish;
-    private int _craftingCount;     // the stack size of the fish put in the slot
+    private int _craftingCount;     // fish of that stack still to craft
+    // A whole stack was crafted but the slot still reads "1/1" (live 2026-12-05): the fish list, once + opens it
+    // again, must show that stack gone or smaller, else the craft did not happen and is taken back.
+    private string? _verifyFish;
+    private int _verifyCount, _verifyBatch;
+    // Live 2026-12-05: fish caught since the last visit do not show, and + opens nothing, until Legendary Fish Bait
+    // is clicked again, even while it is already selected. Clicked on every visit, and again when + stays shut.
+    private bool _needRefresh;
+    private int _refreshes;
+    private const int MaxRefreshes = 3, PlusTriesBeforeRefresh = 2;
     private int _batch = 1;         // bait the pending craft makes
     private int _typeTries;
     private bool _amountSent;       // "Craft Selected" or "Craft 1" clicked
@@ -99,6 +110,11 @@ public sealed class LegendaryCraftRunner
         Crafted = 0;
         NothingToCraft = false;
         _interactTries = 0;
+        _craftingFish = null;
+        _craftingCount = 0;
+        _verifyFish = null;
+        _needRefresh = true;
+        _refreshes = 0;
         // The bait count is only readable while the rod is held, so take it before putting the rod away.
         _baitRoom = BaitCap - (_gui.LegendaryBaitCount() ?? 0);
         _input.TapKey(RodKey(settings)); // put the rod away before walking
@@ -181,7 +197,7 @@ public sealed class LegendaryCraftRunner
             {
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
                 if (CloseDialogueBar(now, client)) return (100, "Auto Craft · closing the dialogue bar");
-                if (m.LegendarySelected) { Enter(CraftState.OpenSlot, now); return (50, "Auto Craft · Legendary Fish Bait selected"); }
+                if (m.LegendarySelected && !_needRefresh) { Enter(CraftState.OpenSlot, now); return (50, "Auto Craft · Legendary Fish Bait selected"); }
                 if (++_tries > MaxTries || m.LegendaryBait is not GuiRect entry) return Fail("Auto Craft · could not select Legendary Fish Bait");
                 if (m.BlueprintList is GuiRect list && !list.Contains(entry.CenterX, entry.CenterY))
                 {
@@ -190,18 +206,35 @@ public sealed class LegendaryCraftRunner
                     return (100, "Auto Craft · scrolling to Legendary Fish Bait");
                 }
                 _clicker.Click(client, entry);
+                if (_needRefresh) { _needRefresh = false; _refreshes++; }
                 _nextAt = now + StepMs;
-                return (100, "Auto Craft · selecting Legendary Fish Bait");
+                return (100, _refreshes > 1 ? "Auto Craft · clicking Legendary Fish Bait again to refresh the fish list"
+                    : "Auto Craft · selecting Legendary Fish Bait");
             }
 
             case CraftState.OpenSlot:
             {
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
                 if (_baitRoom <= 0) { Enter(CraftState.CloseMenu, now); return (50, "Auto Craft · Legendary bait is full (300)"); }
-                if (m.SlotFilled) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
+                if (m.SlotFilled && _craftingFish is not null) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
                 if (m.Fish.Count > 0) { Enter(CraftState.PickFish, now); return (50, "Auto Craft · choosing a Legendary fish"); }
+                if (_tries >= PlusTriesBeforeRefresh && _refreshes < MaxRefreshes)
+                {
+                    // + stays shut: the fish list is stale until Legendary Fish Bait is clicked again.
+                    _needRefresh = true;
+                    Enter(CraftState.SelectBait, now);
+                    return (50, "Auto Craft · the fish list did not open · refreshing");
+                }
                 if (++_tries > MaxTries || m.Slot is not GuiRect slot)
                 {
+                    if (m.SlotFilled && Crafted == 0)
+                    {
+                        // A slot filled from before whose list will not open: craft it without knowing the stack.
+                        _craftingFish = "";
+                        _craftingCount = 1;
+                        Enter(CraftState.Craft, now);
+                        return (50, "Auto Craft · fish in the slot");
+                    }
                     // The + slot opens no list: no Legendary fish left.
                     NothingToCraft = Crafted == 0;
                     Enter(CraftState.CloseMenu, now);
@@ -215,7 +248,20 @@ public sealed class LegendaryCraftRunner
             case CraftState.PickFish:
             {
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
-                if (m.SlotFilled) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
+                if (m.SlotFilled && _craftingFish is not null) { Enter(CraftState.Craft, now); return (50, "Auto Craft · fish in the slot"); }
+                if (_verifyFish is not null && m.Fish.Count > 0)
+                {
+                    var again = m.Fish.FirstOrDefault(f => f.Name == _verifyFish);
+                    _verifyFish = null;
+                    if (again is not null && again.Count >= _verifyCount)
+                    {
+                        Crafted -= _verifyBatch;
+                        _baitRoom += _verifyBatch;
+                        NothingToCraft = false;
+                        Enter(CraftState.CloseMenu, now);
+                        return (50, $"Auto Craft · {again.Name} is still x{again.Count}: craft did not complete · closing");
+                    }
+                }
                 // x1 first: those craft without the amount window.
                 var fish = m.Fish.Where(f => f.Count > 0 && f.Button is not null).OrderBy(f => f.Count == 1 ? 0 : 1).FirstOrDefault();
                 if (fish is null)
@@ -262,12 +308,29 @@ public sealed class LegendaryCraftRunner
             case CraftState.AfterCraft:
             {
                 if (_gui.Menu() is not { } m) return Fail("Auto Craft · crafting menu closed");
+                int left = _craftingCount - _batch;
                 if (m.SlotFilled)
                 {
-                    // Still filled after the craft: the craft failed. Stop safely.
-                    Enter(CraftState.CloseMenu, now);
-                    return (50, "Auto Craft · craft did not complete · closing");
+                    // Part of a stack crafted: the rest of it stays in the slot (live 2026-12-05). With the fish list
+                    // open, the stack must have shrunk; an unchanged stack means the craft did not happen.
+                    var stack = _craftingFish is null ? null : m.Fish.FirstOrDefault(f => f.Name == _craftingFish);
+                    bool shrank = stack is null || stack.Count < _craftingCount;
+                    if (_craftingFish is null || !shrank)
+                    {
+                        Enter(CraftState.CloseMenu, now);
+                        return (50, "Auto Craft · craft did not complete · closing");
+                    }
+                    if (left > 0) _craftingCount = left;
+                    else
+                    {
+                        // The whole stack went in, yet the slot can still read "1/1": check it in the list after +.
+                        _verifyFish = _craftingFish;
+                        _verifyCount = _craftingCount;
+                        _verifyBatch = _batch;
+                        _craftingFish = null;
+                    }
                 }
+                else _craftingFish = null;    // the stack is used up: the next fish is picked from the list
                 Crafted += _batch;
                 _baitRoom -= _batch;
                 Enter(CraftState.OpenSlot, now);

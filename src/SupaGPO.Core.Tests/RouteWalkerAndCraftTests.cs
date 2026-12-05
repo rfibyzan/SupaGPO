@@ -86,6 +86,18 @@ public class RouteWalkerAndCraftTests
         public bool ChatOpen, MenuOpen, BarOpen, Selected, ListOpen;
         /// <summary>The menu still reads as open after X (the Crafting ScreenGui disabled behind an unknown offset).</summary>
         public bool MenuSticks;
+        /// <summary>The + of a filled slot opens no fish list (not seen live; the fallback must still craft).</summary>
+        public bool ListBlockedWhileFilled;
+        /// <summary>Live 2026-12-05: after a whole stack is crafted the slot still reads "1/1" though it is empty.</summary>
+        public bool StaleFullSlot;
+        private bool _staleFull;
+        /// <summary>CRAFT, Craft Selected and Craft 1 do nothing (a craft that fails).</summary>
+        public bool CraftIgnored;
+        /// <summary>
+        /// Live 2026-12-05: with fish caught since the last visit, + opens nothing until Legendary Fish Bait is
+        /// clicked again (even while it is already selected).
+        /// </summary>
+        public bool StaleList, StaleAfterCraft;
         public int CloseClicks;
         public string? InSlot;
         public readonly List<(string Name, int Count)> Fish = new() { ("Jack-O'-Bite", 1), ("Golden Tigerfin", 1) };
@@ -104,11 +116,14 @@ public class RouteWalkerAndCraftTests
 
         private void CraftFromSlot(int amount)
         {
+            if (CraftIgnored) return;
             int i = Fish.FindIndex(f => f.Name == InSlot);
+            if (i < 0) return;
             amount = Math.Min(amount, Fish[i].Count);
             Fish[i] = (Fish[i].Name, Fish[i].Count - amount);
-            if (Fish[i].Count == 0) Fish.RemoveAt(i);
-            InSlot = null;
+            if (StaleAfterCraft) StaleList = true;
+            // Live 2026-12-05: the rest of a stack stays in the slot ("1/1"); only an empty stack frees it.
+            if (Fish[i].Count == 0) { Fish.RemoveAt(i); InSlot = null; _staleFull = StaleFullSlot; }
             LegendaryBait += amount;
             CraftedBatches.Add(amount);
         }
@@ -118,7 +133,7 @@ public class RouteWalkerAndCraftTests
         public NpcChat? Chat() => ChatOpen ? new NpcChat(MenuOpen ? "Take a look!" : "If you have Blueprints i can craft you items, are you interested?",
             MenuOpen ? null : Go, null, MenuOpen && BarOpen ? Dots : null) : null;
         public SenMenu? Menu() => MenuOpen
-            ? new SenMenu(Close, Bait, Selected, List, Slot, InSlot is null ? "0/1" : "1/1",
+            ? new SenMenu(Close, Bait, Selected, List, Slot, InSlot is null && !_staleFull ? "0/1" : "1/1",
                 ListOpen ? Fish.Select((f, i) => new SenFishChoice(f.Name, f.Count, FishRect(i))).ToList() : new List<SenFishChoice>(), Craft)
             : null;
         public SellConfirmation? Confirmation() => null;
@@ -156,8 +171,8 @@ public class RouteWalkerAndCraftTests
                 if (ChatOpen && !MenuOpen && At(Go)) { MenuOpen = true; BarOpen = true; }
                 else if (MenuOpen && BarOpen && At(Dots)) BarOpen = false;
                 else if (MenuOpen && At(Close)) { CloseClicks++; MenuOpen = MenuSticks; ChatOpen = false; }
-                else if (MenuOpen && At(Bait)) Selected = true;
-                else if (MenuOpen && Selected && At(Slot)) ListOpen = Fish.Any(f => f.Count > 0);
+                else if (MenuOpen && At(Bait)) { Selected = true; StaleList = false; }
+                else if (MenuOpen && Selected && At(Slot)) ListOpen = Fish.Any(f => f.Count > 0) && !StaleList && !(ListBlockedWhileFilled && InSlot is not null);
                 else if (MenuOpen && At(Craft) && InSlot is not null)
                 {
                     if (Fish.First(f => f.Name == InSlot).Count > 1) { SelectorOpen = true; Typed = "1"; }   // the window opens at 1
@@ -166,7 +181,7 @@ public class RouteWalkerAndCraftTests
                 else if (MenuOpen && ListOpen)
                 {
                     for (int i = 0; i < Fish.Count; i++)
-                        if (At(FishRect(i))) { InSlot = Fish[i].Name; ListOpen = false; break; }
+                        if (At(FishRect(i))) { InSlot = Fish[i].Name; _staleFull = false; ListOpen = false; break; }
                 }
             }
         }
@@ -310,6 +325,133 @@ public class RouteWalkerAndCraftTests
     }
 
     [Fact]
+    public void Craft_SlotAlreadyFilledFromTheLastTrip_PicksTheFishAgain_AndCraftsEveryStack()
+    {
+        // Live 2026-12-05: the menu opened with "1/1" in the slot, so the stack size was unknown, only "Craft 1"
+        // was sent, the rest stayed in the slot and the trip stopped with "craft did not complete".
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Tigerfin", 4));
+        sen.Fish.Add(("Swordfish", 3));
+        sen.InSlot = "Golden Tigerfin";
+        sen.LegendaryBait = 100;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(7, sen.CraftedBatches.Sum());
+        Assert.Equal(7, runner.Crafted);
+        Assert.Empty(sen.Fish);
+        Assert.Null(sen.InSlot);
+    }
+
+    [Fact]
+    public void Craft_SlotStillReadsFullAfterAWholeStack_OpensThePlusAgain_AndCraftsTheNextFish()
+    {
+        // Live 2026-12-05: "Craft Selected (7 Golden Polka Puffer)" worked, the slot still read "1/1", and the trip
+        // stopped with "craft did not complete" instead of picking the next Legendary fish.
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Polka Puffer", 7));
+        sen.Fish.Add(("Golden Tigerfin", 3));
+        sen.Fish.Add(("Jack-O'-Bite", 1));
+        sen.StaleFullSlot = true;
+        sen.LegendaryBait = 100;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(11, sen.CraftedBatches.Sum());
+        Assert.Equal(11, runner.Crafted);
+        Assert.Empty(sen.Fish);
+    }
+
+    [Fact]
+    public void Craft_BaitAlreadySelected_ListStale_ClicksLegendaryFishBaitAgainFirst()
+    {
+        // Live 2026-12-05: Legendary Fish Bait stayed selected from the last visit, + opened nothing four times
+        // and the trip ended "no Legendary fish to craft" with fish in the bag.
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Tigerfin", 2));
+        sen.Selected = true;
+        sen.StaleList = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal([2], sen.CraftedBatches);
+        Assert.False(runner.NothingToCraft);
+    }
+
+    [Fact]
+    public void Craft_ListGoesStaleMidTrip_RefreshesAndCraftsTheRest()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Polka Puffer", 7));
+        sen.Fish.Add(("Golden Tigerfin", 3));
+        sen.StaleFullSlot = true;
+        sen.StaleAfterCraft = true;
+        sen.LegendaryBait = 100;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(10, runner.Crafted);
+        Assert.Empty(sen.Fish);
+    }
+
+    [Fact]
+    public void Craft_WholeStackDidNotGoThrough_StopsWithoutCountingIt()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Polka Puffer", 7));
+        sen.CraftIgnored = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Empty(sen.CraftedBatches);
+        Assert.Equal(0, runner.Crafted);
+        Assert.Equal(("Golden Polka Puffer", 7), Assert.Single(sen.Fish));
+    }
+
+    [Fact]
+    public void Craft_SlotAlreadyFilled_ListWillNotOpen_StillCraftsWhatIsInTheSlot()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Golden Tigerfin", 1));
+        sen.InSlot = "Golden Tigerfin";
+        sen.ListBlockedWhileFilled = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal([1], sen.CraftedBatches);
+        Assert.False(runner.NothingToCraft);
+    }
+
+    [Fact]
+    public void Craft_OneOfAStackLeavesTheRestInTheSlot_KeepsCrafting()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.Fish.Clear();
+        sen.Fish.Add(("Swordfish", 3));
+        sen.Fish.Add(("Jack-O'-Bite", 2));
+        sen.AmountReadable = false;                                        // "Craft 1" only
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal([1, 1, 1, 1, 1], sen.CraftedBatches);
+        Assert.Equal(5, runner.Crafted);
+        Assert.Empty(sen.Fish);
+    }
+
+    [Fact]
     public void Craft_RespawnMidTripAborts()
     {
         var (runner, sim, _) = Craft();
@@ -377,7 +519,7 @@ public class RouteWalkerAndCraftTests
 
     // Macro + Auto Craft integration
 
-    private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeSen Sen) MacroWithCraft(
+    private static (GpoFishingMacro Macro, LegendaryCraftRunner Runner, Sim Sim, FakeSen Sen, GpoFishingMacroTests.FakeScreen Screen) MacroWithCraft(
         FishingSettings settings, Func<FishingSetup?> setup)
     {
         var (runner, sim, sen) = Craft();
@@ -387,7 +529,7 @@ public class RouteWalkerAndCraftTests
         };
         var macro = new GpoFishingMacro(sim.Input, screen, () => settings, () => 1234, () => 0, autoThread: false,
             craft: runner, craftRoute: Route, setup: setup);
-        return (macro, runner, sim, sen);
+        return (macro, runner, sim, sen, screen);
     }
 
     /// <summary>Plays one cast + bite + reel minigame and returns the time the cooldown ends.</summary>
@@ -408,7 +550,7 @@ public class RouteWalkerAndCraftTests
     public void Macro_RunsCraftTripAfterMinigame_ThenRecasts()
     {
         var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1, RodSlot: 2);
-        var (macro, runner, sim, sen) = MacroWithCraft(settings, Setup);
+        var (macro, runner, sim, sen, _) = MacroWithCraft(settings, Setup);
         long t = PlayOneMinigame(macro);
 
         macro.Step(t);
@@ -429,10 +571,30 @@ public class RouteWalkerAndCraftTests
     }
 
     [Fact]
+    public void Macro_CraftCount_KeepsTheCatchesFromBeforeAStop()
+    {
+        var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 2, RodSlot: 2);
+        var (macro, _, _, _, screen) = MacroWithCraft(settings, Setup);
+
+        long t = PlayOneMinigame(macro);
+        macro.Step(t);
+        Assert.Equal(FishingPhase.CastDown, macro.Phase);   // 1 of 2: no craft yet
+        macro.Stop();
+
+        screen.Captures = 0;                                 // the reel bars show again for the next minigame
+        t = PlayOneMinigame(macro);
+        Assert.Equal(1, macro.Minigames);                    // this run's count starts again
+        Assert.Equal(2, macro.TotalCatches);                 // the craft count does not
+        macro.Step(t);
+        Assert.Equal(FishingPhase.Craft, macro.Phase);       // 2 of 2, counting the catch before the stop
+        macro.Stop();
+    }
+
+    [Fact]
     public void Macro_SkipsCraftWithoutSavedSpot_AndKeepsFishing()
     {
         var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1);
-        var (macro, runner, _, _) = MacroWithCraft(settings, () => null);
+        var (macro, runner, _, _, _) = MacroWithCraft(settings, () => null);
         long t = PlayOneMinigame(macro);
 
         macro.Step(t);
@@ -446,7 +608,7 @@ public class RouteWalkerAndCraftTests
     public void Macro_StopsWhenCraftTripFails()
     {
         var settings = new FishingSettings(AfterCatchMs: 700, AutoRefillBait: false, AutoCraft: true, CraftEvery: 1);
-        var (macro, runner, sim, _) = MacroWithCraft(settings, Setup);
+        var (macro, runner, sim, _, _) = MacroWithCraft(settings, Setup);
         long t = PlayOneMinigame(macro);
         macro.Step(t);
         Assert.Equal(FishingPhase.Craft, macro.Phase);
