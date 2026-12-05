@@ -129,6 +129,30 @@ public class AutomationViewModel : ObservableObject, IPageViewModel
         set => Update(f => f with { SellEveryCatches = (int)Math.Max(1, value) }, nameof(SellEveryCatches));
     }
 
+    public bool SellCommon
+    {
+        get => F.SellCommon;
+        set => Update(f => f with { SellCommon = value }, nameof(SellCommon));
+    }
+
+    public bool SellRare
+    {
+        get => F.SellRare;
+        set => Update(f => f with { SellRare = value }, nameof(SellRare));
+    }
+
+    public bool SellEpic
+    {
+        get => F.SellEpic;
+        set => Update(f => f with { SellEpic = value }, nameof(SellEpic));
+    }
+
+    public bool SellLegendary
+    {
+        get => F.SellLegendary;
+        set => Update(f => f with { SellLegendary = value }, nameof(SellLegendary));
+    }
+
     // Auto Craft
     public bool AutoCraft
     {

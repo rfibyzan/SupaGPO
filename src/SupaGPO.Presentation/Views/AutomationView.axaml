@@ -89,7 +89,7 @@
           <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
             <StackPanel Spacing="3">
               <TextBlock Text="Sell fish" Classes="h-section" />
-              <TextBlock Text="Common, Rare and Epic. Legendary is kept." Classes="desc" />
+              <TextBlock Text="Never takes Peli past 1,000,000" Classes="desc" />
             </StackPanel>
             <ToggleSwitch AutomationProperties.Name="Sell fish" Grid.Column="1" IsChecked="{Binding AutoSellFish}" VerticalAlignment="Top" />
           </Grid>
@@ -100,6 +100,20 @@
                 <NumericUpDown.InnerRightContent><TextBlock Text="catches" Classes="suffix" /></NumericUpDown.InnerRightContent>
               </NumericUpDown>
             </Grid>
+          </Border>
+          <Border Classes="row" IsEnabled="{Binding AutoSellFish}">
+            <StackPanel Spacing="4">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Rarities to sell" Classes="label" />
+                <Button Classes="help" ToolTip.Tip="Only the ticked rarities are sold. When Sell All would take Peli past 1,000,000 (the rest is lost), fish are sold one at a time while they still fit. Legendary fish are what Auto Craft uses for Legendary bait." />
+              </StackPanel>
+              <WrapPanel>
+                <CheckBox Content="Common" IsChecked="{Binding SellCommon}" Margin="0,0,16,0" />
+                <CheckBox Content="Rare" IsChecked="{Binding SellRare}" Margin="0,0,16,0" />
+                <CheckBox Content="Epic" IsChecked="{Binding SellEpic}" Margin="0,0,16,0" />
+                <CheckBox Content="Legendary" IsChecked="{Binding SellLegendary}" />
+              </WrapPanel>
+            </StackPanel>
           </Border>
         </StackPanel>
       </Border>

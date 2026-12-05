@@ -72,6 +72,22 @@ public class CommonBaitRefillTests
     }
 
     [Fact]
+    public void EveryCatches_KeepsCountingAcrossAStopAndStart()
+    {
+        int caught = 0;
+        var (r, shop, input) = Make(trigger: RefillTrigger.EveryCatches, every: 3, catches: () => caught);
+        shop.Common = 200;
+        r.Reset();
+        caught = 2;
+        Assert.False(r.Tick(0, Client));
+        r.Reset();                                // fishing stopped and started again
+        caught = 3;
+        Assert.True(r.Tick(250, Client));
+        Assert.True(r.Tick(750, Client));
+        Assert.Contains("KeyDown69", input.Calls);
+    }
+
+    [Fact]
     public void FillToMax_TypesShopMax()
     {
         var (r, shop, input) = Make(fillToMax: true);

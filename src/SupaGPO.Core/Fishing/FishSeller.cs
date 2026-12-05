@@ -10,8 +10,9 @@ public enum FishRarity { Unknown, Common, Rare, Epic, Legendary }
 /// <summary>One fish stack in the Fish Buyer shop.</summary>
 public sealed record FishOffer(string Name, int Price, int Count, FishRarity Rarity, GuiRect? Sell, GuiRect? SellAll)
 {
-    /// <summary>Common, Rare and Epic are sold; Legendary is kept for Legendary bait; unknown is kept to be safe.</summary>
-    public bool Sellable => Rarity is FishRarity.Common or FishRarity.Rare or FishRarity.Epic && Count > 0 && Price > 0;
+    /// <summary>Only the ticked rarities are sold; a fish whose rarity could not be read is always kept.</summary>
+    public bool Sellable(IReadOnlySet<FishRarity> rarities) =>
+        Rarity != FishRarity.Unknown && rarities.Contains(Rarity) && Count > 0 && Price > 0;
 }
 
 /// <summary>The open Fish Buyer shop: PlayerGui/FishSellerGui/Main.</summary>
@@ -109,22 +110,19 @@ public sealed class FishSellerGui(RobloxInstances inst, Func<long> localPlayer, 
     }
 
     /// <summary>
-    /// What to sell next so Peli ends as close to <paramref name="cap"/> as possible:
-    /// whole stacks that fit (largest total first), then single fish that fit (priciest first),
-    /// and when no single fish fits any more, one of the cheapest (least Peli lost over the cap).
-    /// Null once Peli is at the cap or nothing is sellable.
+    /// What to sell next so Peli ends as close to <paramref name="cap"/> as possible without going over it (Peli past
+    /// the cap is lost): whole stacks that fit (largest total first), then single fish that fit (priciest first), so
+    /// a stack whose Sell All would go over is sold one by one. Null once nothing of the ticked rarities fits.
     /// </summary>
-    public static (FishOffer Fish, bool All)? Choose(IEnumerable<FishOffer> fish, int peli, int cap)
+    public static (FishOffer Fish, bool All)? Choose(IEnumerable<FishOffer> fish, int peli, int cap, IReadOnlySet<FishRarity> rarities)
     {
         long room = (long)cap - peli;
         if (room <= 0) return null;
-        var sellable = fish.Where(f => f.Sellable).ToList();
-        if (sellable.Count == 0) return null;
+        var sellable = fish.Where(f => f.Sellable(rarities)).ToList();
         var stack = sellable.Where(f => (long)f.Price * f.Count <= room).OrderByDescending(f => (long)f.Price * f.Count).FirstOrDefault();
         if (stack is not null) return (stack, stack.Count > 1);
         var single = sellable.Where(f => f.Price <= room).OrderByDescending(f => f.Price).FirstOrDefault();
-        if (single is not null) return (single, false);
-        return (sellable.MinBy(f => f.Price)!, false);
+        return single is null ? null : (single, false);
     }
 }
 
@@ -148,11 +146,28 @@ public sealed class FishBuyerLocator(RobloxInstances inst, Func<long> workspace)
     }
 }
 
-/// <summary>When and how much fish to sell.</summary>
-public sealed record FishSellPolicy(bool Enabled, int EveryCatches, int PeliCap = FishSellRunner.DefaultPeliCap);
+/// <summary>When and how much fish to sell, and which rarities (null = Common, Rare and Epic).</summary>
+public sealed record FishSellPolicy(bool Enabled, int EveryCatches, int PeliCap = FishSellRunner.DefaultPeliCap,
+    IReadOnlySet<FishRarity>? Rarities = null)
+{
+    public static readonly IReadOnlySet<FishRarity> DefaultRarities =
+        new HashSet<FishRarity> { FishRarity.Common, FishRarity.Rare, FishRarity.Epic };
+
+    public IReadOnlySet<FishRarity> SellRarities => Rarities ?? DefaultRarities;
+
+    public static IReadOnlySet<FishRarity> RaritiesFrom(bool common, bool rare, bool epic, bool legendary)
+    {
+        var set = new HashSet<FishRarity>();
+        if (common) set.Add(FishRarity.Common);
+        if (rare) set.Add(FishRarity.Rare);
+        if (epic) set.Add(FishRarity.Epic);
+        if (legendary) set.Add(FishRarity.Legendary);
+        return set;
+    }
+}
 
 /// <summary>
-/// Sells Common, Rare and Epic fish at the Fish Buyer until Peli reaches the cap (1,000,000), never Legendary.
+/// Sells the ticked rarities at the Fish Buyer without taking Peli over the cap (1,000,000), where the rest is lost.
 /// Flow (verified live 2026-12-02): "Fish Buyer · Interact" prompt (T) → NPCCHAT "If you have any fishes…" → Sure
 /// → shop "Your fishes" (+ dialogue bar "Lets see what you got!" closed with "...") → Sell All / Sell [1] → Close.
 /// Runs when asked (start of fishing) and every N catches; keeps the macro from casting while busy.
@@ -170,7 +185,9 @@ public sealed class FishSellRunner(IFishSellerGui gui, IInput input, GuiClicker 
     private bool _requested;
     private int _barClicks;
     private const int MaxBarClicks = 6;
-    private int _catchesAtSale, _scrolls, _noChange, _lastPeli, _lastCount;
+    private int _catchesAtSale, _scrolls, _noChange, _lastPeli, _lastCount, _lastValue;
+    /// <summary>Peli this visit has earned at least: the Peli shown can lag behind a sale, so never count on less.</summary>
+    private long _peliFloor;
     private string? _lastFish;
     private bool _lastAll;
     private string? _scrollFish;
@@ -257,6 +274,7 @@ public sealed class FishSellRunner(IFishSellerGui gui, IInput input, GuiClicker 
             _shopOpened = false;
             SoldThisRun = 0;
             _lastFish = null;
+            _peliFloor = 0;
             Status = "Selling fish · talking to the Fish Buyer";
             _nextCheckAt = now + 600;
             return true;
@@ -401,15 +419,25 @@ public sealed class FishSellRunner(IFishSellerGui gui, IInput input, GuiClicker 
         {
             var before = shop.Fish.FirstOrDefault(f => f.Name == _lastFish);
             bool sold = peli > _lastPeli || before is null || before.Count < _lastCount;
-            if (sold) { SoldThisRun++; _noChange = 0; }
+            if (sold)
+            {
+                SoldThisRun++;
+                _noChange = 0;
+                _peliFloor = Math.Max(_peliFloor, (long)_lastPeli + _lastValue);
+            }
             else if (++_noChange >= MaxNoChange) { _skip.Add(_lastFish); _noChange = 0; }
             _lastFish = null;
         }
 
-        var choice = FishSellerGui.Choose(shop.Fish.Where(f => !_skip.Contains(f.Name)), peli.Value, p.PeliCap);
+        int counted = (int)Math.Min(int.MaxValue, Math.Max(peli.Value, _peliFloor));
+        var rarities = p.SellRarities;
+        var offered = shop.Fish.Where(f => !_skip.Contains(f.Name)).ToList();
+        var choice = FishSellerGui.Choose(offered, counted, p.PeliCap, rarities);
         if (choice is not { } picked)
         {
-            Status = peli >= p.PeliCap ? $"Peli at the cap ({peli:N0})" : "No Common, Rare or Epic fish left to sell";
+            Status = counted >= p.PeliCap ? $"Peli at the cap ({counted:N0})"
+                : offered.Any(f => f.Sellable(rarities)) ? $"Peli {counted:N0} · no fish fits under the {p.PeliCap:N0} cap"
+                : "No fish of the ticked rarities left to sell";
             EnterClosing(now);
             return true;
         }
@@ -440,12 +468,13 @@ public sealed class FishSellRunner(IFishSellerGui gui, IInput input, GuiClicker 
         }
         _scrolls = 0;
         _lastFish = fish.Name;
-        _lastPeli = peli.Value;
+        _lastPeli = counted;
         _lastAll = all;
         _lastCount = fish.Count;
+        _lastValue = all ? fish.Price * fish.Count : fish.Price;
         clicker.Click(client, b);
         Enter(S.Confirm, now);
-        Status = $"Selling {(all ? $"all {fish.Count}" : "1")} {fish.Name} ({fish.Rarity}, {fish.Price:N0} Peli each) · Peli {peli:N0}";
+        Status = $"Selling {(all ? $"all {fish.Count}" : "1")} {fish.Name} ({fish.Rarity}, {fish.Price:N0} Peli each) · Peli {counted:N0}";
         _nextCheckAt = now + 700;
         return true;
     }

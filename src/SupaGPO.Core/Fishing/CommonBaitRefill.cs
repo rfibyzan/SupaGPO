@@ -208,9 +208,9 @@ public sealed class CommonBaitRefill(IBaitShopGui gui, IInput input, GuiClicker 
             ? _catches() - _catchesAtRefill >= Math.Max(1, p.EveryCatches)
             : common <= p.Threshold);
 
+    /// <summary>Called on every Start. The catch count since the last purchase is kept, so a stop does not restart it.</summary>
     public void Reset()
     {
-        _catchesAtRefill = _catches();
         WaitingForVendorPrompt = false;
         _state = S.Idle;
         _nextCheckAt = 0;

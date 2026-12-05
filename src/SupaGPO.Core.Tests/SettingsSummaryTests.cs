@@ -16,8 +16,17 @@ public class SettingsSummaryTests
         SettingsSummary.Refill(new FishingSettings(RefillWhen: RefillTrigger.EveryCatches, RefillEvery: 10)));
 
     [Fact]
-    public void Sell() => Assert.Equal("Every 25 catches · Legendary fish are kept",
+    public void Sell() => Assert.Equal("Every 25 catches · Common, Rare, Epic",
         SettingsSummary.Sell(new FishingSettings(SellEveryCatches: 25)));
+
+    [Fact]
+    public void Sell_ListsTheTickedRarities()
+    {
+        Assert.Equal("Every 25 catches · Epic, Legendary",
+            SettingsSummary.Sell(new FishingSettings(SellCommon: false, SellRare: false, SellLegendary: true)));
+        Assert.Equal("Every 25 catches · no rarity ticked",
+            SettingsSummary.Sell(new FishingSettings(SellCommon: false, SellRare: false, SellEpic: false)));
+    }
 
     [Fact]
     public void Craft() => Assert.Equal("Every 50 catches at Blacksmith Sen",
@@ -27,7 +36,7 @@ public class SettingsSummaryTests
     public void EveryOneCatch_ReadsAfterEveryCatch()
     {
         Assert.Equal("After every catch at Blacksmith Sen", SettingsSummary.Craft(new FishingSettings(CraftEvery: 1)));
-        Assert.Equal("After every catch · Legendary fish are kept", SettingsSummary.Sell(new FishingSettings(SellEveryCatches: 1)));
+        Assert.Equal("After every catch · Common, Rare, Epic", SettingsSummary.Sell(new FishingSettings(SellEveryCatches: 1)));
         Assert.Equal("Buys at the vendor after every catch",
             SettingsSummary.Refill(new FishingSettings(RefillWhen: RefillTrigger.EveryCatches, RefillEvery: 1)));
     }

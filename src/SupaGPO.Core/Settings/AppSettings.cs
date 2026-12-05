@@ -32,7 +32,16 @@ public sealed record FishingSettings(
     bool AutoSellFish = false,
     int SellEveryCatches = 25,
     SupaGPO.Core.Fishing.BaitChoice Bait = SupaGPO.Core.Fishing.BaitChoice.Auto,
-    bool RestoreCamera = true);
+    bool RestoreCamera = true,
+    bool SellCommon = true,
+    bool SellRare = true,
+    bool SellEpic = true,
+    bool SellLegendary = false)
+{
+    /// <summary>The rarities Sell fish may sell.</summary>
+    public IReadOnlySet<SupaGPO.Core.Fishing.FishRarity> SellRarities() =>
+        SupaGPO.Core.Fishing.FishSellPolicy.RaritiesFrom(SellCommon, SellRare, SellEpic, SellLegendary);
+}
 
 /// <summary>
 /// Saved fishing spot (original: SavedFishingSetup, CaptureFishingCamera, CaptureFishingCursor):

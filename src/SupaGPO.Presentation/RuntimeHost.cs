@@ -114,7 +114,7 @@ public sealed class RuntimeHost : IDisposable
             _input, new GuiClicker(_input),
             () => new RefillPolicy(Settings.Fishing.RefillWhen, Settings.Fishing.RefillThreshold, Settings.Fishing.RefillEvery,
                 Settings.Fishing.RefillFillToMax, Settings.Fishing.RefillAmount),
-            () => _macro.Minigames);
+            () => _macro.TotalCatches);
         _macro = new GpoFishingMacro(_input, _screen, () => Settings.Fishing,
             () => (uint)Math.Max(0, ProcessId), () => Environment.TickCount64,
             autoThread: true, debug: debug,
@@ -125,8 +125,9 @@ public sealed class RuntimeHost : IDisposable
             baitVendors: new BaitVendorLocator(_characterReader.Instances, _reader.ReadWorkspace, () => Environment.TickCount64),
             fishSell: new FishSellRunner(fishSeller,
                 _input, new GuiClicker(_input),
-                () => new FishSellPolicy(Settings.Fishing.AutoSellFish, Settings.Fishing.SellEveryCatches),
-                () => _macro.Minigames),
+                () => new FishSellPolicy(Settings.Fishing.AutoSellFish, Settings.Fishing.SellEveryCatches,
+                    Rarities: Settings.Fishing.SellRarities()),
+                () => _macro.TotalCatches),
             fishBuyer: new FishBuyerLocator(_characterReader.Instances, _reader.ReadWorkspace),
             camera: _camera, craftPaths: CraftPaths, facing: _facing);
         _spotEdit = new SpotEditSession(_input, walker, CharacterPosition, LoadCraftRoute, _camera, _facing,

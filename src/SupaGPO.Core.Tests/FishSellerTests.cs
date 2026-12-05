@@ -23,18 +23,18 @@ public class FishSellerTests
     private static FishOffer Fish(string name, FishRarity r, int price, int count) =>
         new(name, price, count, r, new GuiRect(100, 100, 50, 20), new GuiRect(100, 130, 50, 20));
 
+    private static readonly IReadOnlySet<FishRarity> CommonRareEpic = FishSellPolicy.DefaultRarities;
+
     [Fact]
-    public void Choose_NearTheCap_SellsTheCheapestFish_ThenStops()
+    public void Choose_NearTheCap_SellsNothingThatWouldGoOver()
     {
         var fish = new[] { Fish("Rare", FishRarity.Rare, 2500, 10), Fish("Common", FishRarity.Common, 100, 10) };
-        var pick = FishSellerGui.Choose(fish, 999_957, 1_000_000);           // nothing fits 43 Peli of room
-        Assert.Equal("Common", pick!.Value.Fish.Name);
-        Assert.False(pick.Value.All);
-        Assert.Null(FishSellerGui.Choose(fish, 1_000_000, 1_000_000));       // at the cap: sell nothing
+        Assert.Null(FishSellerGui.Choose(fish, 999_957, 1_000_000, CommonRareEpic));   // nothing fits 43 Peli of room
+        Assert.Null(FishSellerGui.Choose(fish, 1_000_000, 1_000_000, CommonRareEpic)); // at the cap: sell nothing
     }
 
     [Fact]
-    public void Choose_StacksThatFitFirst_ThenSinglesThatFit_NeverLegendary()
+    public void Choose_StacksThatFitFirst_ThenSinglesThatFit_NeverLegendaryByDefault()
     {
         var fish = new[]
         {
@@ -43,15 +43,50 @@ public class FishSellerTests
             Fish("Epic", FishRarity.Epic, 10_000, 1),
             Fish("Common", FishRarity.Common, 200, 3),
         };
-        var a = FishSellerGui.Choose(fish, 900_000, 1_000_000)!.Value;      // room 100,000
+        var a = FishSellerGui.Choose(fish, 900_000, 1_000_000, CommonRareEpic)!.Value;      // room 100,000
         Assert.Equal(("Rare", true), (a.Fish.Name, a.All));
-        var b = FishSellerGui.Choose(fish, 990_000, 1_000_000)!.Value;      // room 10,000: Epic stack fits
+        var b = FishSellerGui.Choose(fish, 990_000, 1_000_000, CommonRareEpic)!.Value;      // room 10,000: Epic stack fits
         Assert.Equal("Epic", b.Fish.Name);
-        var c = FishSellerGui.Choose(fish.Where(f => f.Name != "Epic"), 995_000, 1_000_000)!.Value; // room 5,000
+        var c = FishSellerGui.Choose(fish.Where(f => f.Name != "Epic"), 995_000, 1_000_000, CommonRareEpic)!.Value; // room 5,000
         Assert.Equal(("Common", true), (c.Fish.Name, c.All));             // the whole Common stack (600) fits
-        var d = FishSellerGui.Choose(fish.Where(f => f.Name is "Rare" or "Legend"), 995_000, 1_000_000)!.Value;
+        var d = FishSellerGui.Choose(fish.Where(f => f.Name is "Rare" or "Legend"), 995_000, 1_000_000, CommonRareEpic)!.Value;
         Assert.Equal(("Rare", false), (d.Fish.Name, d.All));               // Rare stack too big: one Rare (2,000)
-        Assert.Null(FishSellerGui.Choose(new[] { Fish("Legend", FishRarity.Legendary, 14_000, 5) }, 0, 1_000_000));
+        Assert.Null(FishSellerGui.Choose(new[] { Fish("Legend", FishRarity.Legendary, 14_000, 5) }, 0, 1_000_000, CommonRareEpic));
+    }
+
+    [Fact]
+    public void Choose_OnlyTheTickedRarities_LegendaryIncludedWhenTicked()
+    {
+        var fish = new[]
+        {
+            Fish("Legend", FishRarity.Legendary, 14_000, 5),
+            Fish("Rare", FishRarity.Rare, 2_000, 30),
+            Fish("Odd", FishRarity.Unknown, 50_000, 1),
+        };
+        var legendaryOnly = new HashSet<FishRarity> { FishRarity.Legendary };
+        var pick = FishSellerGui.Choose(fish, 0, 1_000_000, legendaryOnly)!.Value;
+        Assert.Equal(("Legend", true), (pick.Fish.Name, pick.All));
+        Assert.Null(FishSellerGui.Choose(fish.Where(f => f.Name != "Legend"), 0, 1_000_000, legendaryOnly));
+        // A fish whose rarity could not be read is never sold, whatever is ticked.
+        var all = new HashSet<FishRarity> { FishRarity.Common, FishRarity.Rare, FishRarity.Epic, FishRarity.Legendary };
+        Assert.DoesNotContain(fish, f => f.Name == "Odd" && f.Sellable(all));
+    }
+
+    [Fact]
+    public void Choose_EpicStackWouldGoOverTheCap_SellsEpicOneByOneInstead()
+    {
+        // 990,000 Peli, 30 Epic at 2,000 (Sell All = 60,000 → 1,050,000): sell single Epic while they fit.
+        var fish = new[] { Fish("Epic", FishRarity.Epic, 2_000, 30) };
+        int peli = 990_000, sold = 0;
+        while (FishSellerGui.Choose(fish, peli, 1_000_000, CommonRareEpic) is { } pick)
+        {
+            Assert.False(pick.All);
+            peli += pick.Fish.Price;
+            fish[0] = fish[0] with { Count = fish[0].Count - 1 };
+            sold++;
+        }
+        Assert.Equal(5, sold);
+        Assert.Equal(1_000_000, peli);
     }
 
     /// <summary>Scripted Fish Buyer: T opens the chat, Sure opens the shop, clicks sell.</summary>
@@ -126,10 +161,86 @@ public class FishSellerTests
             if (input.Calls.LastOrDefault(c => c.StartsWith("MoveCursor")) == "MoveCursor430,90") b.ShopOpen = false; // X
         }
         Assert.False(r.Busy);
-        Assert.Equal(1_000_000, b.Wallet);                    // filled to the cap: 4 × 2,283 then one more (capped)
-        Assert.Equal(23, b.Stock[0].Count);
+        Assert.Equal(999_132, b.Wallet);                      // 4 × 2,283 fit; a fifth would go over the cap and lose Peli
+        Assert.Equal(24, b.Stock[0].Count);
         Assert.DoesNotContain("MoveCursor275,120", input.Calls); // Golden Tigerfin (Legendary) never touched
         Assert.DoesNotContain("MoveCursor275,150", input.Calls);
+    }
+
+    /// <summary>
+    /// Runs a whole sale against the scripted buyer: any Sell / Sell All click brings up its confirmation and Accept
+    /// sells it. <paramref name="payLate"/> = the Peli shown only goes up once the shop has closed.
+    /// </summary>
+    private static void SellAll(FishSellRunner r, Buyer b, FakeInput input, bool payLate = false)
+    {
+        int owed = 0;
+        (int Index, bool All)? pending = null;
+        static string Center(GuiRect g) => $"MoveCursor{(int)(g.X + g.W / 2)},{(int)(g.Y + g.H / 2)}";
+        long t = 0;
+        b.ChatOpen = true; b.ShopOpen = true; b.BarOpen = false;
+        for (int i = 0; i < 200 && (i == 0 || r.Busy); i++)
+        {
+            int clicksBefore = input.Calls.Count(c => c == "LeftDown");
+            r.Tick(t, Client);
+            t += 700;
+            if (input.Calls.Count(c => c == "LeftDown") == clicksBefore) continue;
+            string last = input.Calls.Last(c => c.StartsWith("MoveCursor"));
+            for (int k = 0; k < b.Stock.Count; k++)
+            {
+                var f = b.Stock[k];
+                if (f.SellAll is GuiRect all && last == Center(all)) { pending = (k, true); b.ConfirmText = $"Sell ALL [{f.Count}] {f.Name} for {f.Price * f.Count} Peli?"; }
+                if (f.Sell is GuiRect one && last == Center(one)) { pending = (k, false); b.ConfirmText = $"Sell 1 {f.Name} for {f.Price} Peli?"; }
+            }
+            if (last == Center(Buyer.Accept) && pending is { } p)
+            {
+                var f = b.Stock[p.Index];
+                int n = p.All ? f.Count : 1;
+                if (payLate) owed += f.Price * n; else b.Wallet = Math.Min(1_000_000, b.Wallet + f.Price * n);
+                b.Stock[p.Index] = f with { Count = f.Count - n };
+                b.ConfirmText = null;
+                pending = null;
+            }
+            if (last == Center(Buyer.Close)) { b.ShopOpen = false; b.ChatOpen = false; }
+        }
+        b.Wallet = Math.Min(1_000_000, b.Wallet + owed);
+    }
+
+    private static FishOffer Offer(string name, FishRarity rarity, int price, int count, int column) =>
+        new(name, price, count, rarity, new GuiRect(110 + column * 100, 110, 50, 20), new GuiRect(110 + column * 100, 140, 50, 20));
+
+    [Fact]
+    public void Runner_SellsLegendary_WhenItIsTicked()
+    {
+        var buyer = new Buyer { Wallet = 0 };
+        var input = new FakeInput();
+        var policy = new FishSellPolicy(true, 25, Rarities: new HashSet<FishRarity> { FishRarity.Legendary });
+        var r = new FishSellRunner(buyer, input, new GuiClicker(input, _ => { }), () => policy, null, _ => { });
+        r.Reset(); r.Request();
+        buyer.Stock.Add(Offer("Golden Tigerfin", FishRarity.Legendary, 14_253, 3, 0));
+        buyer.Stock.Add(Offer("Fangfish", FishRarity.Rare, 2_283, 5, 1));
+
+        SellAll(r, buyer, input);
+
+        Assert.Equal(0, buyer.Stock[0].Count);                 // Legendary sold
+        Assert.Equal(5, buyer.Stock[1].Count);                 // Rare not ticked: kept
+        Assert.Equal(3 * 14_253, buyer.Wallet);
+    }
+
+    [Fact]
+    public void Runner_NeverGoesOverTheCap_EvenWhenThePeliShownLagsBehind()
+    {
+        var buyer = new Buyer { Wallet = 900_000 };
+        var input = new FakeInput();
+        var r = new FishSellRunner(buyer, input, new GuiClicker(input, _ => { }), () => new FishSellPolicy(true, 25), null, _ => { });
+        r.Reset(); r.Request();
+        buyer.Stock.Add(Offer("Fangfish", FishRarity.Rare, 2_000, 30, 0));     // 60,000
+        buyer.Stock.Add(Offer("Skeletal Shark", FishRarity.Epic, 2_000, 30, 1)); // 60,000
+
+        SellAll(r, buyer, input, payLate: true);
+
+        // One stack (60,000) and then singles up to 1,000,000; not both stacks (1,020,000).
+        Assert.Equal(1_000_000, buyer.Wallet);
+        Assert.Equal(10, buyer.Stock.Sum(f => f.Count));
     }
 
     [Theory]

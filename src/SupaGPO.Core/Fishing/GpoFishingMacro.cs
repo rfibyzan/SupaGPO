@@ -42,9 +42,10 @@ public sealed class GpoFishingMacro
     private readonly Func<ICraftPaths?>? _craftPaths;            // how Auto Craft trips walk; null: along _craftRoute
     private readonly Func<FishingSetup?> _setup;
     private readonly Action _refreshCharacter;
-    private int _lastCraftMinigames = -1;
+    // Counted on TotalCatches, which a Stop/Start keeps: 140 of 150 catches before a stop leaves 10 to go.
+    private int _catchesAtCraft;
     private int _refillSkipTriggers; // bait penuh → lewati sejumlah trigger refill
-    private int _lastRefillMinigames = -1; // penanda: trigger minigame ini sudah diproses
+    private int _catchesAtRefill;
     private Thread? _thread;
     private volatile bool _stop;
     private bool _leftDown;
@@ -166,7 +167,10 @@ public sealed class GpoFishingMacro
     public bool Running { get; private set; }
     public FishingPhase Phase { get; private set; } = FishingPhase.Idle;
     public string StatusText { get; private set; } = "Fishing ready";
+    /// <summary>Catches since this Start (the session shown on Home and the overlay).</summary>
     public int Minigames { get; private set; }
+    /// <summary>Catches since the app opened, kept across Stop/Start: Auto Craft, Refill and Sell count on it.</summary>
+    public int TotalCatches { get; private set; }
     public double LastProgress { get; private set; }
     public TimeSpan Elapsed => TimeSpan.FromMilliseconds(Running ? Math.Max(0, _now() - _startedAt) : _lastElapsed);
     public string SessionText => $"{Elapsed:hh\\:mm\\:ss} · {Minigames} minigames";
@@ -183,8 +187,6 @@ public sealed class GpoFishingMacro
             Minigames = 0;
             _biteTimeouts = 0;
             _refillSkipTriggers = 0;
-            _lastRefillMinigames = -1;
-            _lastCraftMinigames = -1;
             _lastSeen = 0;
             _memReel = false;
             _gatePending = false;
@@ -423,6 +425,7 @@ public sealed class GpoFishingMacro
                         if (now - _reelSince >= MinReelMs)
                         {
                             Minigames++;
+                            TotalCatches++;
                             MinigameCompleted?.Invoke();
                             _debug?.Log(now, $"END minigames={Minigames} lastProgress={LastProgress:F2}");
                         }
@@ -449,13 +452,13 @@ public sealed class GpoFishingMacro
                 {
                     if (TryStartCraft(now)) return 100;
 
-                    // Isi ulang bait: tiap N minigame (counter sejak start; bait tak bisa dibaca
+                    // Isi ulang bait: tiap N catches sejak isi ulang terakhir (bait tak bisa dibaca
                     // dari memori). Bait penuh (teks merah) → lewati beberapa trigger.
-                    bool due = S.AutoRefillBait && !(_memUiSeen && _commonRefill is not null) && Minigames > 0 &&
-                        Minigames % Math.Max(1, S.RefillEvery) == 0 && _lastRefillMinigames != Minigames;
+                    bool due = S.AutoRefillBait && !(_memUiSeen && _commonRefill is not null) &&
+                        TotalCatches - _catchesAtRefill >= Math.Max(1, S.RefillEvery);
                     if (due)
                     {
-                        _lastRefillMinigames = Minigames;
+                        _catchesAtRefill = TotalCatches;
                         if (_refillSkipTriggers > 0)
                             _refillSkipTriggers--;
                         else
@@ -513,12 +516,11 @@ public sealed class GpoFishingMacro
         }
     }
 
-    /// <summary>Starts an Auto Craft trip every <c>CraftEvery</c> minigames when enabled and configured.</summary>
+    /// <summary>Starts an Auto Craft trip every <c>CraftEvery</c> catches (since the last trip) when enabled and configured.</summary>
     private bool TryStartCraft(long now)
     {
-        if (_craft is null || !S.AutoCraft || Minigames == 0 || _lastCraftMinigames == Minigames
-            || Minigames % Math.Max(1, S.CraftEvery) != 0) return false;
-        _lastCraftMinigames = Minigames;
+        if (_craft is null || !S.AutoCraft || TotalCatches - _catchesAtCraft < Math.Max(1, S.CraftEvery)) return false;
+        _catchesAtCraft = TotalCatches;
         _refreshCharacter();
         var paths = _craftPaths is not null ? _craftPaths()
             : _craftRoute() is { } route ? new RouteCraftPaths(route, CraftPathKind.OwnRoute) : null;
@@ -947,6 +949,7 @@ public sealed class GpoFishingMacro
                 // A new FishingUIBill since the cast: count it and restart the controller (0x14051FABB).
                 _reelBill = ui.Bill;
                 Minigames++;
+                TotalCatches++;
                 _biteTimeouts = 0;
                 _reelSince = now;
                 _reel.Reset(Seconds(now));

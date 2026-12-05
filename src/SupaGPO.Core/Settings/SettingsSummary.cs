@@ -10,7 +10,15 @@ public static class SettingsSummary
         ? $"Buys at the vendor {Every(s.RefillEvery, lower: true)}"
         : $"Buys at the vendor when {s.RefillThreshold} or fewer are left";
 
-    public static string Sell(FishingSettings s) => $"{Every(s.SellEveryCatches)} · Legendary fish are kept";
+    public static string Sell(FishingSettings s)
+    {
+        var names = new List<string>();
+        if (s.SellCommon) names.Add("Common");
+        if (s.SellRare) names.Add("Rare");
+        if (s.SellEpic) names.Add("Epic");
+        if (s.SellLegendary) names.Add("Legendary");
+        return $"{Every(s.SellEveryCatches)} · {(names.Count == 0 ? "no rarity ticked" : string.Join(", ", names))}";
+    }
 
     public static string Craft(FishingSettings s) => $"{Every(s.CraftEvery)} at Blacksmith Sen";
 
