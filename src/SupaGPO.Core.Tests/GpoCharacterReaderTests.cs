@@ -72,4 +72,71 @@ public class GpoCharacterReaderTests
         r.Refresh();
         Assert.Equal(first, r.LocalPlayer);
     }
+
+    /// <summary>Fills the PlayerGui, empty while GPO loads: Sen's closed menu is a disabled ScreenGui whose Main stays Visible.</summary>
+    private static long LoadMenus(Game g)
+    {
+        long pg = new RobloxInstances(g.Mem).FindChild(g.Player, "PlayerGui");
+        long Screen(string name, byte enabled)
+        {
+            long s = g.Mem.NewInstance(name, "ScreenGui", pg);
+            g.Mem.WriteBytes(s + RobloxInstances.KnownScreenGuiEnabled, [enabled]);
+            return s;
+        }
+        Screen("HUD", 1);
+        Screen("BackpackGui", 1);
+        long craftMain = g.Mem.NewInstance("Main", "Frame", Screen("Crafting", 0));
+        g.Mem.WriteBytes(craftMain + FakeRobloxWorld.GuiVisible, [1]);
+        return craftMain;
+    }
+
+    /// <summary>
+    /// Live 2026-12-29: attached while GPO was still loading, so ScreenGui.Enabled could not be verified and was never
+    /// tried again. 77 minutes later Sen's closed menu read as open and Auto Craft stopped in front of him.
+    /// </summary>
+    [Fact]
+    public void AttachedWhileLoading_ClosedMenusReadAsClosed_OnceTheGuiIsThere()
+    {
+        var g = new Game();
+        g.Join("Me");
+        var r = g.Reader();
+        r.Refresh();
+        long craftMain = LoadMenus(g);
+
+        g.Now += GpoCharacterReader.CalibrateRetryMs;
+        r.Refresh();
+        Assert.Equal(false, r.Instances.IsGuiShown(craftMain));
+    }
+
+    [Fact]
+    public void TeleportWhileLoading_ClosedMenusReadAsClosed_OnceTheGuiIsThere()
+    {
+        var g = new Game();
+        g.Join("Me");
+        LoadMenus(g);
+        var r = g.Reader();
+        r.Refresh();
+
+        g.Join("Me");
+        g.Now += GpoCharacterReader.StaleCheckMs;
+        r.Refresh();
+        long craftMain = LoadMenus(g);
+        g.Now += GpoCharacterReader.CalibrateRetryMs;
+        r.Refresh();
+        Assert.Equal(false, r.Instances.IsGuiShown(craftMain));
+    }
+
+    [Fact]
+    public void Calibration_IsNotRetriedBeforeItIsDue()
+    {
+        var g = new Game();
+        g.Join("Me");
+        var r = g.Reader();
+        r.Refresh();
+        long craftMain = LoadMenus(g);
+
+        g.Now += GpoCharacterReader.CalibrateRetryMs - 1;
+        r.Refresh();
+        Assert.Equal(true, r.Instances.IsGuiShown(craftMain));   // still unverified: the old reading
+    }
 }

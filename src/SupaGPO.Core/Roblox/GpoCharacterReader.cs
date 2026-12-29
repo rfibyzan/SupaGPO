@@ -19,6 +19,12 @@ public sealed class GpoCharacterReader
     /// <summary>How often the cached LocalPlayer is checked against the live game (teleport, rejoin).</summary>
     public const long StaleCheckMs = 1000;
 
+    /// <summary>How often GUI calibration is tried again while the game is still loading its menus.</summary>
+    public const long CalibrateRetryMs = 2000;
+
+    private bool _visibleVerified, _enabledVerified;
+    private long _calibrateAt;      // 0 = not tried yet for this player
+
     private long _players, _localPlayer, _character, _hrp, _dataModelSeen, _checkedAt;
 
     /// <summary>The cached Player is no longer the game's LocalPlayer: another DataModel, or Players points elsewhere.</summary>
@@ -105,17 +111,8 @@ public sealed class GpoCharacterReader
                 _players = dm != 0 ? _inst.FindChildOfClass(dm, "Players") : 0;
                 _localPlayer = _players != 0 && _inst.Memory.Offsets.TryResolve("Player.LocalPlayer", out long lpOff)
                     && _inst.Memory.TryReadPointer(_players + lpOff, out long lp) && RobloxInstances.IsValid(lp) ? lp : 0;
-                if (_localPlayer != 0)
-                {
-                    long playerGui = _inst.FindChild(_localPlayer, "PlayerGui");
-                    bool ok = playerGui != 0 && _inst.CalibrateGuiVisible(playerGui);
-                    AppLog.Line(ok ? $"[GUI] {_inst.VisibleOffsetInfo}" : "[GUI] could not verify GuiObject.Visible");
-                    if (!(_inst.Memory.Offsets.TryResolve("GuiObject.ScreenGui_Enabled", out long en) && en > 0))
-                        AppLog.Line(playerGui != 0 && _inst.CalibrateScreenGuiEnabled(playerGui)
-                            ? $"[GUI] ScreenGui.Enabled {RobloxInstances.KnownScreenGuiEnabled} (verified on HUD/BackpackGui)"
-                            : "[GUI] ScreenGui.Enabled unknown: closed menus may still read as open");
-                }
             }
+            if (_localPlayer != 0 && !(_visibleVerified && _enabledVerified) && t >= _calibrateAt) CalibrateGui(t);
 
             // Character pointer changes on respawn: re-read every tick (one pointer read).
             long character = _localPlayer != 0 && _inst.Memory.Offsets.TryResolve("Player.ModelInstance", out long mo)
@@ -143,6 +140,32 @@ public sealed class GpoCharacterReader
         }
     }
 
+    /// <summary>
+    /// Verifies the GUI offsets on the live PlayerGui. Right after joining or a teleport the PlayerGui is still empty,
+    /// so a failed check is repeated until the menus are there; only the first failure is logged.
+    /// </summary>
+    private void CalibrateGui(long now)
+    {
+        bool first = _calibrateAt == 0;
+        _calibrateAt = now + CalibrateRetryMs;
+        long playerGui = _inst.FindChild(_localPlayer, "PlayerGui");
+        if (!_visibleVerified)
+        {
+            _visibleVerified = playerGui != 0 && _inst.CalibrateGuiVisible(playerGui);
+            if (_visibleVerified) AppLog.Line($"[GUI] {_inst.VisibleOffsetInfo}");
+            else if (first) AppLog.Line("[GUI] could not verify GuiObject.Visible yet · trying again");
+        }
+        if (!_enabledVerified)
+        {
+            bool inFile = _inst.Memory.Offsets.TryResolve("GuiObject.ScreenGui_Enabled", out long en) && en > 0;
+            _enabledVerified = inFile || playerGui != 0 && _inst.CalibrateScreenGuiEnabled(playerGui);
+            if (_enabledVerified && !inFile)
+                AppLog.Line($"[GUI] ScreenGui.Enabled {RobloxInstances.KnownScreenGuiEnabled} (verified on HUD/BackpackGui)");
+            else if (!_enabledVerified && first)
+                AppLog.Line("[GUI] ScreenGui.Enabled unknown yet: closed menus may still read as open · trying again");
+        }
+    }
+
     private static (double X, double Y, double Z)? Normalize((float X, float Y, float Z) v)
     {
         double len = Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
@@ -159,6 +182,8 @@ public sealed class GpoCharacterReader
     public void Reset()
     {
         _players = _localPlayer = _character = _hrp = 0;
+        _visibleVerified = _enabledVerified = false;
+        _calibrateAt = 0;
         Position = null;
         CameraLook = null;
         CameraLook3 = null;
