@@ -98,6 +98,29 @@ public class RouteWalkerAndCraftTests
         /// clicked again (even while it is already selected).
         /// </summary>
         public bool StaleList, StaleAfterCraft;
+        /// <summary>T does nothing (the prompt stays up and no dialogue opens).</summary>
+        public bool IgnoresT;
+        /// <summary>
+        /// Live 2026-12-05: T at the prompt opened nothing, twice. Stands for a text box holding the keyboard (the
+        /// Roblox chat bar): T is swallowed until a click in the game takes the focus away.
+        /// </summary>
+        public bool KeyboardTaken;
+        /// <summary>
+        /// Live 2026-12-05 (both accounts): Yes was clicked but the dialogue stayed open with Yes still showing and
+        /// the menu never opened. The first clicks on Yes are lost.
+        /// </summary>
+        public int YesClicksLost;
+        public int YesClicks;
+        /// <summary>
+        /// Live 2026-12-05 (RDP account): after X the character did not move for the walker's 3 s and the trip
+        /// stopped at Sen. Frozen for this many steps after the menu closes.
+        /// </summary>
+        public int FrozenStepsAfterClose;
+        private int _frozenLeft;
+        public static readonly GuiRect Prompt = new(900, 600, 120, 60);
+        public GuiRect? SenPromptRect() => Prompt;
+        /// <summary>Sen opens with other words than the Blueprints question.</summary>
+        public string? OtherGreeting;
         public int CloseClicks;
         public string? InSlot;
         public readonly List<(string Name, int Count)> Fish = new() { ("Jack-O'-Bite", 1), ("Golden Tigerfin", 1) };
@@ -130,8 +153,9 @@ public class RouteWalkerAndCraftTests
 
         public static GuiRect FishRect(int i) => new(1280, 270 + i * 35, 270, 25);
         public bool SenPromptVisible(out ushort key) { key = 'T'; return GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(0, 0, -40)) <= 6; }
-        public NpcChat? Chat() => ChatOpen ? new NpcChat(MenuOpen ? "Take a look!" : "If you have Blueprints i can craft you items, are you interested?",
-            MenuOpen ? null : Go, null, MenuOpen && BarOpen ? Dots : null) : null;
+        public NpcChat? Chat() => ChatOpen ? new NpcChat(MenuOpen ? "Take a look!"
+                : OtherGreeting ?? "If you have Blueprints i can craft you items, are you interested?",
+            MenuOpen || OtherGreeting is not null ? null : Go, null, MenuOpen && BarOpen || OtherGreeting is not null ? Dots : null) : null;
         public SenMenu? Menu() => MenuOpen
             ? new SenMenu(Close, Bait, Selected, List, Slot, InSlot is null && !_staleFull ? "0/1" : "1/1",
                 ListOpen ? Fish.Select((f, i) => new SenFishChoice(f.Name, f.Count, FishRect(i))).ToList() : new List<SenFishChoice>(), Craft)
@@ -142,10 +166,12 @@ public class RouteWalkerAndCraftTests
         /// <summary>Applies the clicks and key presses the runner sent since the last call.</summary>
         public void Apply()
         {
+            if (_frozenLeft > 0 && --_frozenLeft == 0) sim.Frozen = false;
             var calls = sim.Input.Calls;
             for (; _seen < calls.Count; _seen++)
             {
-                if (calls[_seen] == $"TapKey{(int)'T'}") ChatOpen = true;
+                if (calls[_seen] == $"TapKey{(int)'T'}" && !IgnoresT && !KeyboardTaken) ChatOpen = true;
+                if (calls[_seen] == "LeftDown") KeyboardTaken = false;
                 if (calls[_seen] == "KeyDown17") _ctrl = true;
                 if (calls[_seen] == "KeyUp17") _ctrl = false;
                 if (_typing && _ctrl && calls[_seen] == "TapKey65") _allSelected = true;   // Ctrl+A
@@ -168,9 +194,13 @@ public class RouteWalkerAndCraftTests
                     else if (At(CraftOne)) { CraftFromSlot(1); SelectorOpen = false; }
                     continue;
                 }
-                if (ChatOpen && !MenuOpen && At(Go)) { MenuOpen = true; BarOpen = true; }
+                if (ChatOpen && !MenuOpen && At(Go)) { if (++YesClicks > YesClicksLost) { MenuOpen = true; BarOpen = true; } }
                 else if (MenuOpen && BarOpen && At(Dots)) BarOpen = false;
-                else if (MenuOpen && At(Close)) { CloseClicks++; MenuOpen = MenuSticks; ChatOpen = false; }
+                else if (MenuOpen && At(Close))
+                {
+                    CloseClicks++; MenuOpen = MenuSticks; ChatOpen = false;
+                    if (FrozenStepsAfterClose > 0 && CloseClicks == 1) { sim.Frozen = true; _frozenLeft = FrozenStepsAfterClose; }
+                }
                 else if (MenuOpen && At(Bait)) { Selected = true; StaleList = false; }
                 else if (MenuOpen && Selected && At(Slot)) ListOpen = Fish.Any(f => f.Count > 0) && !StaleList && !(ListBlockedWhileFilled && InSlot is not null);
                 else if (MenuOpen && At(Craft) && InSlot is not null)
@@ -236,6 +266,109 @@ public class RouteWalkerAndCraftTests
         Assert.Equal(2, sim.Input.Calls.Count(c => c == "TapKey50"));      // rod away + re-equipped
         Assert.Equal("MoveCursor960,378", sim.Input.Calls.Last(c => c.StartsWith("MoveCursor"))); // saved cast cursor
         Assert.False(sim.Input.LeftHeld);
+    }
+
+    [Fact]
+    public void Craft_SenIgnoresT_FailureSaysThePromptIsStillUp()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.IgnoresT = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.Contains("did not answer", runner.FailureReason);
+        Assert.Contains("no dialogue", runner.FailureReason);
+        Assert.Contains("Interact prompt still showing", runner.FailureReason);
+    }
+
+    [Fact]
+    public void Craft_TSwallowed_ClicksThePromptAndPressesTAgain()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.KeyboardTaken = true;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);
+        var calls = sim.Input.Calls;
+        int firstT = calls.IndexOf($"TapKey{(int)'T'}");
+        int click = calls.FindIndex(firstT, c => c == "LeftDown");
+        Assert.Equal("MoveCursor960,630", calls.Take(click).Last(c => c.StartsWith("MoveCursor")));   // the prompt's centre
+        Assert.Contains($"TapKey{(int)'T'}", calls.Skip(click));
+    }
+
+    [Fact]
+    public void Craft_YesClickLost_ClicksYesAgain()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.YesClicksLost = 2;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.Equal(2, runner.Crafted);
+        Assert.Equal(3, sen.YesClicks);
+    }
+
+    [Fact]
+    public void Craft_FrozenAfterTheMenuCloses_WaitsAndWalksBackAnyway()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.FrozenStepsAfterClose = 150;                                   // longer than the walker's 3 s
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Done, runner.State);
+        Assert.True(GpoPathPlanner.HorizontalDistance(sim.Pos, new Vector3(1, 0, 0)) <= 3.5f);
+    }
+
+    [Fact]
+    public void Craft_NeverMovesAgain_StillStopsAsStuck()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.FrozenStepsAfterClose = int.MaxValue;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.Contains("stuck walking back", runner.FailureReason);
+    }
+
+    [Fact]
+    public void Craft_YesNeverTakes_FailsInsteadOfClickingForever()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.YesClicksLost = int.MaxValue;
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.InRange(sen.YesClicks, 2, 5);
+    }
+
+    [Fact]
+    public void Craft_SenAnswersQuickly_ThePromptIsNeverClicked()
+    {
+        var (runner, sim, sen) = Craft();
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(1, sim.Input.Calls.Count(c => c == $"TapKey{(int)'T'}"));
+        Assert.DoesNotContain(sim.Input.Calls, c => c == "MoveCursor960,630");
+    }
+
+    [Fact]
+    public void Craft_SenSaysSomethingElse_FailureQuotesWhatHeSaid()
+    {
+        var (runner, sim, sen) = Craft();
+        sen.OtherGreeting = "Come back later.";
+        long t = 0;
+        runner.Start(Route(), Setup(), new FishingSettings(), t);
+        Run(runner, sim, sen, ref t);
+        Assert.Equal(CraftState.Failed, runner.State);
+        Assert.Contains("\"Come back later.\"", runner.FailureReason);
     }
 
     [Fact]

@@ -34,6 +34,8 @@ public interface ISenCraftGui
     bool AmountTextIs(string expected);
     /// <summary>"Blacksmith Sen · Interact" prompt on screen; <paramref name="key"/> = its key (T).</summary>
     bool SenPromptVisible(out ushort key);
+    /// <summary>Where that prompt is drawn (client pixels); null when it is not on screen.</summary>
+    GuiRect? SenPromptRect() => null;
     NpcChat? Chat();
     SenMenu? Menu();
     SellConfirmation? Confirmation();
@@ -75,17 +77,25 @@ public sealed class SenCraftGui(RobloxInstances inst, Func<long> localPlayer, Ba
     public bool SenPromptVisible(out ushort key)
     {
         key = 0;
+        long frame = SenPromptFrame();
+        if (frame == 0) return false;
+        string k = Text(Child(Child(Child(frame, "InputFrame"), "Frame"), "ButtonText")).Trim();
+        key = k.Length == 1 && char.IsLetterOrDigit(k[0]) ? char.ToUpperInvariant(k[0]) : (ushort)'T';
+        return true;
+    }
+
+    public GuiRect? SenPromptRect() => SenPromptFrame() is long frame and not 0 ? bait.AbsRect(frame) : null;
+
+    private long SenPromptFrame()
+    {
         long prompts = Child(PlayerGui(), "ProximityPrompts");
         foreach (long p in prompts == 0 ? [] : inst.GetChildren(prompts))
         {
             long frame = Child(p, "PromptFrame");
             if (frame == 0 || inst.GetGuiVisible(frame) != true) continue;
-            if (Text(Child(frame, "ObjectText")) != "Blacksmith Sen" || Text(Child(frame, "ActionText")) != "Interact") continue;
-            string k = Text(Child(Child(Child(frame, "InputFrame"), "Frame"), "ButtonText")).Trim();
-            key = k.Length == 1 && char.IsLetterOrDigit(k[0]) ? char.ToUpperInvariant(k[0]) : (ushort)'T';
-            return true;
+            if (Text(Child(frame, "ObjectText")) == "Blacksmith Sen" && Text(Child(frame, "ActionText")) == "Interact") return frame;
         }
-        return false;
+        return 0;
     }
 
     public SenMenu? Menu()

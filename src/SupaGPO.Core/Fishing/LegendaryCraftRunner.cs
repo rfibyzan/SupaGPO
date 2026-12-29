@@ -26,6 +26,16 @@ public sealed class LegendaryCraftRunner
 {
     private const long RodDelayMs = 600, StepMs = 600, MenuTimeoutMs = 8000, ConfirmWaitMs = 2500, AfterCraftMs = 1500;
     private const int MaxTries = 4, MaxBarClicks = 6, BaitCap = 300;
+    // Sen's Yes shows about 1 s after T (every trip in the 2026-12-05 log).
+    private const long AnswerTimeoutMs = 4000;
+    private const int MaxInteractTries = 3;
+    // The menu opens about 1.3 s after Yes (2026-12-05 log); Yes is clicked again when it has not by then.
+    private const long YesRetryMs = 2000;
+    private const int MaxYesClicks = 4;
+    private int _yesClicks;
+    private const long WalkRetryWaitMs = 1500;
+    private const int MaxWalkBackRetries = 2;
+    private int _walkBackRetries;
 
     private readonly IInput _input;
     private readonly RouteWalker _walker;
@@ -110,6 +120,7 @@ public sealed class LegendaryCraftRunner
         Crafted = 0;
         NothingToCraft = false;
         _interactTries = 0;
+        _walkBackRetries = 0;
         _craftingFish = null;
         _craftingCount = 0;
         _verifyFish = null;
@@ -153,6 +164,11 @@ public sealed class LegendaryCraftRunner
 
             case CraftState.Interact:
                 if (_gui.Menu() is not null) { Enter(CraftState.WaitMenu, now); return (50, "Auto Craft · menu open"); }
+                if (_gui.Chat() is { } open && open.Text.Contains("Blueprints", StringComparison.OrdinalIgnoreCase))
+                {
+                    Enter(CraftState.Chat, now);   // the click on the prompt opened him
+                    return (50, "Auto Craft · Blacksmith Sen answered");
+                }
                 if (!_gui.SenPromptVisible(out ushort key))
                 {
                     if (now - _since > 3000) return Fail("Auto Craft · the Blacksmith Sen prompt did not show");
@@ -171,14 +187,24 @@ public sealed class LegendaryCraftRunner
                 if (c?.Go is GuiRect yes && c.Text.Contains("Blueprints", StringComparison.OrdinalIgnoreCase))
                 {
                     _clicker.Click(client, yes);
+                    _yesClicks = 1;
                     Enter(CraftState.WaitMenu, now);
                     _nextAt = now + 800;
                     return (100, "Auto Craft · Yes");
                 }
-                if (now - _since > MenuTimeoutMs)
+                if (now - _since > AnswerTimeoutMs)
                 {
-                    if (_interactTries < 2) { Enter(CraftState.Interact, now); return (100, "Auto Craft · retrying interact"); }
-                    return Fail("Auto Craft · Blacksmith Sen did not answer");
+                    string seen = SenSeen(c);
+                    if (_interactTries >= MaxInteractTries) return Fail($"Auto Craft · Blacksmith Sen did not answer ({seen})");
+                    Enter(CraftState.Interact, now);
+                    // Live 2026-12-05: T at the prompt opened nothing, twice. A click in the game takes the keyboard
+                    // back from a focused text box (the chat bar), and a clickable prompt opens him by itself.
+                    if (c is null && _gui.SenPromptRect() is GuiRect prompt && _clicker.Click(client, prompt))
+                    {
+                        _nextAt = now + StepMs;
+                        return (100, $"Auto Craft · clicking the Blacksmith Sen prompt ({seen})");
+                    }
+                    return (100, $"Auto Craft · retrying interact ({seen})");
                 }
                 return (100, "Auto Craft · waiting for Blacksmith Sen");
             }
@@ -186,7 +212,18 @@ public sealed class LegendaryCraftRunner
             case CraftState.WaitMenu:
                 if (_gui.Menu() is null)
                 {
-                    if (now - _since > MenuTimeoutMs) return Fail("Auto Craft · waiting for crafting menu timed out");
+                    // Live 2026-12-05 (both accounts): Yes was clicked, yet the dialogue stayed open with Yes still
+                    // showing and the menu never came. While Sen still asks, click Yes again.
+                    var c = _gui.Chat();
+                    if (now - _since > YesRetryMs && _yesClicks < MaxYesClicks
+                        && c?.Go is GuiRect yes && c.Text.Contains("Blueprints", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _clicker.Click(client, yes);
+                        _yesClicks++;
+                        Enter(CraftState.WaitMenu, now);
+                        return (100, $"Auto Craft · Yes again ({_yesClicks}), the menu did not open");
+                    }
+                    if (now - _since > MenuTimeoutMs) return Fail($"Auto Craft · waiting for crafting menu timed out ({SenSeen(c)})");
                     return (100, "Auto Craft · waiting for the crafting menu");
                 }
                 if (CloseDialogueBar(now, client)) return (100, "Auto Craft · closing the dialogue bar");
@@ -364,6 +401,13 @@ public sealed class LegendaryCraftRunner
                     case RouteWalkStatus.Arrived:
                         Enter(CraftState.Restore, now);
                         return (100, "Auto Craft · back at fishing spot");
+                    case RouteWalkStatus.Stuck when _walkBackRetries < MaxWalkBackRetries:
+                        // Live 2026-12-05 (RDP account): right after the menu closed the character did not move for
+                        // 3 s and the trip stopped at Sen. Wait, close whatever is still open, and walk again.
+                        _walkBackRetries++;
+                        Enter(CraftState.CloseMenu, now);
+                        _nextAt = now + WalkRetryWaitMs;
+                        return (100, $"Auto Craft · not moving yet, walking back again ({_walkBackRetries}/{MaxWalkBackRetries})");
                     default:
                         return Fail(WalkFailure("back to fishing spot"));
                 }
@@ -455,6 +499,19 @@ public sealed class LegendaryCraftRunner
         _since = now;
         _nextAt = now + StepMs;
         return (100, status);
+    }
+
+    /// <summary>
+    /// What was on screen when Sen gave no Blueprints question, for the log: no dialogue with the prompt still up
+    /// means T did not reach him; a dialogue is quoted so other words from him can be told apart.
+    /// </summary>
+    private string SenSeen(NpcChat? chat)
+    {
+        if (chat is null)
+            return _gui.SenPromptVisible(out _) ? "no dialogue, Interact prompt still showing" : "no dialogue, no Interact prompt";
+        string text = chat.Text.Trim();
+        if (text.Length > 80) text = text[..80] + "…";
+        return $"dialogue \"{text}\"{(chat.Go is null ? ", no Yes button" : "")}";
     }
 
     private (int, string) Fail(string reason)
