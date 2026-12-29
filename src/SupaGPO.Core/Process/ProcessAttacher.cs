@@ -52,6 +52,22 @@ public sealed class ProcessAttacher : IDisposable
         return true;
     }
 
+    /// <summary>True when the attached Roblox has closed (its handle stays open until <see cref="Detach"/>).</summary>
+    public bool HasExited
+    {
+        get
+        {
+            if (_handle == 0) return false;
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(_pid);
+                return process.HasExited;
+            }
+            catch (ArgumentException) { return true; }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { return false; }
+        }
+    }
+
     public static int? PickNewestInSession(IEnumerable<ProcessCandidate> candidates, int sessionId) =>
         candidates.Where(c => c.SessionId == sessionId)
             .OrderByDescending(c => c.StartTime)

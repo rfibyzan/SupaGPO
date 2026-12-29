@@ -155,7 +155,8 @@ public sealed class GpoCharacterReader
         return len > 1e-6 ? (v.X / len, v.Z / len) : null;
     }
 
-    private void Reset()
+    /// <summary>Forget the resolved player, so the next refresh reads it again (also after an offsets change).</summary>
+    public void Reset()
     {
         _players = _localPlayer = _character = _hrp = 0;
         Position = null;

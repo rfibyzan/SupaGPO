@@ -68,14 +68,16 @@ A small card over Roblox shows the status, session time, catches and bait left. 
 ## After a Roblox update
 
 Roblox updates move the memory offsets SupaGPO reads. When the Setup card on Home says "Roblox updated: update them",
-or fishing stops reacting after an update: **Settings → Roblox offsets → Update offsets**, then restart Roblox if it was open.
+or fishing stops reacting after an update: join [Dumper9000](https://www.roblox.com/games/113264082193197/Dumper9000) once
+without moving the camera and run `Dump Offsets.bat` (RbxDumperV2, `dist` folder). It saves the offsets to
+`%ProgramData%\SupaOffsets\<Roblox version>\`; SupaGPO loads them by itself, for every Windows user on this PC.
 
 ## Troubleshooting
 
 | Problem | Try this |
 |---|---|
 | Stays on "Roblox not running" | Start Roblox first, then press Attach. Run SupaGPO without admin rights unless Roblox runs as admin |
-| Connects but nothing reacts | Update offsets (see above) |
+| Connects but nothing reacts | Dump the offsets again (see above) |
 | Casts but never reels | Settings → Advanced → Screen-detection fallback |
 | Walks the wrong way to Sen | Record your own route (see Automations) |
 | Anything else | Settings → Advanced → **Dump** saves a GUI dump; attach it and the latest log to your bug report |

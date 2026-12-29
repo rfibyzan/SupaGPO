@@ -103,7 +103,7 @@
         <StackPanel Spacing="14">
           <StackPanel Spacing="3">
             <TextBlock Text="Roblox offsets" Classes="h-section" />
-            <TextBlock Text="Update after every Roblox update" Classes="desc" />
+            <TextBlock Text="Run Dump Offsets.bat once after a Roblox update; every Windows user on this PC gets the result" Classes="desc" />
           </StackPanel>
           <Border Classes="surface">
             <Grid ColumnDefinitions="Auto,12,*">

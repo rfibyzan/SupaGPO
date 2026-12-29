@@ -1,6 +1,7 @@
 ﻿using System.Windows.Input;
 using Avalonia.Threading;
 using SupaGPO.Core.Input;
+using SupaGPO.Core.Offsets;
 using SupaGPO.Core.Overlay;
 using SupaGPO.Core.Settings;
 
@@ -161,7 +162,7 @@ public class SettingsViewModel : ObservableObject, IPageViewModel
     public bool OffsetsOk => _host.OffsetsCount > 0 && _host.OffsetsMatch != false;
 
     public string OffsetsTitle => _host.OffsetsCount == 0 ? "No offsets loaded"
-        : _host.OffsetsMatch == false ? "Roblox was updated: update the offsets"
+        : _host.OffsetsMatch == false ? $"Roblox was updated: run {SharedOffsets.DumpTool}"
         : _host.RobloxVersion is { } v && _host.OffsetsMatch == true ? $"Matches {Short(v)}"
         : _host.IsAttached ? "Loaded (version not listed)" : "Loaded · checked once Roblox runs";
 

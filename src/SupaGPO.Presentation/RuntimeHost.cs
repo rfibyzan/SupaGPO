@@ -30,6 +30,8 @@ public sealed class RuntimeHost : IDisposable
     private OffsetsSnapshot _offsets;
     private readonly OffsetsUpdateService _offsetsUpdate = new(new HttpClient());
     private readonly string _offsetsFilePath;
+    private string _offsetsSource;
+    private SharedOffsetsFile? _sharedOffsets;
     private readonly GdiGameScreen _screen = new();
     private readonly RobloxMemoryReader _reader;
     private readonly GpoCharacterReader _characterReader;
@@ -50,7 +52,8 @@ public sealed class RuntimeHost : IDisposable
     public Core.Overlay.OverlayViewModel OverlayVm => _overlayVm;
     public OffsetsSnapshot Offsets => _offsets;
     public OffsetsUpdateService OffsetsUpdateService => _offsetsUpdate;
-    public string OffsetsFilePath => _offsetsFilePath;
+    /// <summary>File the current offsets came from: the shared dump, or SupaGPO's own copy.</summary>
+    public string OffsetsFilePath => _offsetsSource;
     public RobloxMemoryReader Reader => _reader;
     public IFishingSensors Sensors => _sensors;
     public GpoFishingMacro Macro => _macro;
@@ -69,8 +72,14 @@ public sealed class RuntimeHost : IDisposable
         _autoSaver = new SettingsAutoSaver(Settings, _store);
         MigratePrefs();
 
-        _offsets = OffsetsSnapshot.LoadFromFile(_offsetsFilePath)
-            ?? OffsetsSnapshot.Load("{}");
+        _offsetsSource = _offsetsFilePath;
+        _offsets = OffsetsSnapshot.LoadFromFile(_offsetsFilePath) ?? OffsetsSnapshot.Load("{}");
+        if (_offsets.Count == 0 && SharedOffsets.FindNewest() is { } newest
+            && OffsetsSnapshot.LoadFromFile(newest.Path) is { } sharedCopy)
+        {
+            _offsets = sharedCopy;
+            _offsetsSource = newest.Path;
+        }
         var providerUrl = !string.IsNullOrWhiteSpace(Settings.Offsets.ProviderUrl)
             ? Settings.Offsets.ProviderUrl
             : OffsetsSettings.DefaultProviderUrl;
@@ -332,12 +341,54 @@ public sealed class RuntimeHost : IDisposable
 
     private void TryAutoAttach()
     {
-        if (IsAttached) return;
+        if (IsAttached && _attacher.HasExited && !_macro.Running)
+        {
+            AppLog.Line("Roblox closed. Waiting for it to open again.");
+            _reader.Detach();
+            _characterReader.Reset();
+            StatusChanged?.Invoke();
+        }
+        if (IsAttached)
+        {
+            LoadSharedOffsets();
+            return;
+        }
         if (_reader.TryAttach(out _))
         {
+            LoadSharedOffsets();
             AppLog.Line($"Auto-attach OK. {VersionStatus}");
             StatusChanged?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Takes the shared dump made for the running Roblox build. Checked every attach tick, so a dump made while
+    /// SupaGPO is open is picked up by itself; never swaps offsets under a running macro.
+    /// </summary>
+    private bool LoadSharedOffsets()
+    {
+        // _macro is still null when the first-run download starts from the constructor.
+        if (_macro is null || _macro.Running || RobloxVersion is not { } live) return false;
+        if (SharedOffsets.Find(live) is not { } file || file == _sharedOffsets) return false;
+        _sharedOffsets = file;
+        if (OffsetsSnapshot.LoadFromFile(file.Path) is not { HasVersionInfo: true } loaded || !loaded.MatchesRobloxVersion(live))
+        {
+            AppLog.Line($"Shared offsets ignored, not a valid dump for {live}: {file.Path}");
+            return false;
+        }
+        UseOffsets(loaded, file.Path);
+        return true;
+    }
+
+    private void UseOffsets(OffsetsSnapshot loaded, string source)
+    {
+        _offsets = loaded;
+        _offsetsSource = source;
+        _reader.OffsetsSnapshot = loaded;
+        _characterReader.Reset();
+        AppLog.Line($"Offsets loaded from {source} ({loaded.Count} entries).");
+        AppLog.Line(VersionStatus);
+        StatusChanged?.Invoke();
     }
 
     public void Toggle()
@@ -345,6 +396,11 @@ public sealed class RuntimeHost : IDisposable
         if (SpotSessionOpen && !_macro.Running)
         {
             AppLog.Line("Fishing not started: finish the fishing spot session first.");
+            return;
+        }
+        if (OffsetsMatch == false && !_macro.Running)
+        {
+            AppLog.Line("Fishing not started: " + VersionStatus);
             return;
         }
         _macro.Toggle();
@@ -396,6 +452,7 @@ public sealed class RuntimeHost : IDisposable
     public void AttachRoblox()
     {
         var ok = _reader.TryAttach(out var status);
+        if (ok) LoadSharedOffsets();
         AppLog.Line($"Attach: {status}");
         AppLog.Line(VersionStatus);
         if (ok) StatusChanged?.Invoke();
@@ -412,7 +469,7 @@ public sealed class RuntimeHost : IDisposable
                 return $"Version check: offsets carry no version info (Roblox {live}).";
             return _offsets.MatchesRobloxVersion(live)
                 ? $"Version check: offsets match Roblox {live}."
-                : $"WARNING: Roblox version changed - update offsets! (offsets target {_offsets.RobloxVersion}, Roblox is {live})";
+                : $"WARNING: no offsets for this Roblox version yet, run {SharedOffsets.DumpTool} (offsets target {_offsets.RobloxVersion}, Roblox is {live})";
         }
     }
 
@@ -426,26 +483,36 @@ public sealed class RuntimeHost : IDisposable
 
     public void DetachRoblox() => _reader.Detach();
 
+    /// <summary>Reads the offsets again: the shared dump for the running Roblox build, else SupaGPO's own file.</summary>
     public bool ReloadOffsets()
+    {
+        _sharedOffsets = null;
+        if (LoadSharedOffsets()) return true;
+        return ReloadOwnOffsets();
+    }
+
+    private bool ReloadOwnOffsets()
     {
         var loaded = OffsetsSnapshot.LoadFromFile(_offsetsFilePath);
         if (loaded is null) return false;
-        _offsets = loaded;
-        _reader.OffsetsSnapshot = loaded;
-        AppLog.Line($"Offsets reloaded from {_offsetsFilePath} ({loaded.Count} entries).");
-        AppLog.Line(VersionStatus);
+        UseOffsets(loaded, _offsetsFilePath);
         return true;
     }
 
     public async Task<(bool Ok, string Message)> UpdateAndSaveOffsetsAsync(string? url = null)
     {
+        _sharedOffsets = null;
+        if (LoadSharedOffsets()) return (true, $"Loaded {OffsetsCount} offsets for this Roblox version.");
+
         var target = string.IsNullOrWhiteSpace(url)
             ? Settings.Offsets.ProviderUrl
             : url;
         if (string.IsNullOrWhiteSpace(target))
             return (false, "No offsets URL configured.");
         var (ok, msg) = await _offsetsUpdate.TryUpdateAndSaveAsync(target, _offsetsFilePath);
-        if (ok) ReloadOffsets();
+        if (ok) ReloadOwnOffsets();
+        if (!ok || OffsetsMatch == false)
+            return (false, $"No offsets for this Roblox version yet. Join Dumper9000 once and run {SharedOffsets.DumpTool}.");
         return (ok, msg);
     }
 

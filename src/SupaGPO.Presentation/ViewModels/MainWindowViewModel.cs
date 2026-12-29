@@ -34,7 +34,7 @@ public class MainWindowViewModel : ObservableObject
     public bool IsOutdated => Host.IsAttached && Host.OffsetsMatch == false;
     public bool IsOffline => !Host.IsAttached;
 
-    public string ConnectionText => IsOffline ? "Roblox not running" : IsOutdated ? "Update offsets" : "Connected";
+    public string ConnectionText => IsOffline ? "Roblox not running" : IsOutdated ? "Offsets needed" : "Connected";
 
     /// <summary>"· Roblox version-a6be0dc9" (shortened), shown after "Connected"; empty otherwise.</summary>
     public string ConnectionDetail => IsConnected && Host.RobloxVersion is { } v ? $"· Roblox {(v.Length > 16 ? v[..16] : v)}" : "";

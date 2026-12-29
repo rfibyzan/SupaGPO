@@ -76,7 +76,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     public bool OffsetsReady => _host.IsAttached && _host.OffsetsCount > 0 && _host.OffsetsMatch != false;
     public string OffsetsDetail => _offsetsStatus ?? (!_host.IsAttached ? "Checked once Roblox runs"
         : _host.OffsetsCount == 0 ? "No offsets loaded"
-        : _host.OffsetsMatch == false ? "Roblox updated: update them"
+        : _host.OffsetsMatch == false ? $"Roblox updated: run {SupaGPO.Core.Offsets.SharedOffsets.DumpTool}"
         : _host.OffsetsMatch == true ? "Match this Roblox version" : "Loaded (version not listed)");
     public bool CanUpdateOffsets => _host.IsAttached && !OffsetsReady;
 
@@ -90,7 +90,7 @@ public class HomeViewModel : ObservableObject, IPageViewModel
     };
     public string SpotSaveText => SpotSaved ? "Save" : "Save spot";
     public bool CanUseSpotSession => _host.CanStartSpotSession() is null;
-    public bool CanToggle => Running || !_host.SpotSessionOpen;
+    public bool CanToggle => Running || (!_host.SpotSessionOpen && _host.OffsetsMatch != false);
 
     /// <summary>The newest refusal or session result, shown for a few seconds.</summary>
     private string? RecentSpotText
